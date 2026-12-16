@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {room,secret} from './live.js'
 const origin='http://127.0.0.1:8813'
 const send=globalThis.fetch
-for(const path of ['/','/whiteboard','/visualizer.html','/board.js']){
+for(const path of ['/','/whiteboard','/cloudformation-visualizer','/board.js']){
  const r=await send(origin+path)
  assert.equal(r.status,200)
  assert.equal(r.headers.get('www-authenticate'),null)
@@ -10,14 +10,19 @@ for(const path of ['/','/whiteboard','/visualizer.html','/board.js']){
  console.log('Public',path)
 }
 const home=await (await send(origin+'/')).text()
-assert.match(home,/href="\/whiteboard"/)
-const board=await send(origin+'/whiteboard',{redirect:'manual'})
-assert.equal(board.status,200)
-assert.match(await board.text(),/Canvas Whiteboard/)
-for(const oldPath of ['/whiteboard.html','/whiteboard/']){
- const legacy=await send(origin+oldPath+'?local=123',{redirect:'manual'})
- assert.equal(legacy.status,308)
- assert.equal(legacy.headers.get('location'),origin+'/whiteboard?local=123')
+for(const [route,file,title] of [
+ ['/whiteboard','/whiteboard.html','Canvas Whiteboard'],
+ ['/cloudformation-visualizer','/visualizer.html','AWS CloudFormation Visualizer']
+]){
+ assert.ok(home.includes('href="'+route+'"'))
+ const page=await send(origin+route,{redirect:'manual'})
+ assert.equal(page.status,200)
+ assert.ok((await page.text()).includes(title))
+ for(const oldPath of [file,route+'/']){
+  const legacy=await send(origin+oldPath+'?local=123',{redirect:'manual'})
+  assert.equal(legacy.status,308)
+  assert.equal(legacy.headers.get('location'),origin+route+'?local=123')
+ }
 }
 let path,proof
 globalThis.fetch=(url,opts)=>{

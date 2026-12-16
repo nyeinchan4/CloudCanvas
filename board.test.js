@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 const read=name=>fs.readFileSync('dist/client/'+name,'utf8')
 test('home links to both independent editors with a route home',()=>{
- for(const [file,href] of [['whiteboard.html','/whiteboard'],['visualizer.html','visualizer.html']]){
+ for(const [file,href] of [['whiteboard.html','/whiteboard'],['visualizer.html','/cloudformation-visualizer']]){
   assert.ok(read('index.html').includes('href="'+href+'"'))
   assert.match(read(file),/<title>.*CloudCanvas/)
  }

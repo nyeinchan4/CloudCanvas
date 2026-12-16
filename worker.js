@@ -1,4 +1,8 @@
 import app from './dist/server/index.js'
+const pages=[
+ ['/whiteboard','/whiteboard.html'],
+ ['/cloudformation-visualizer','/visualizer.html']
+]
 export default {
  async fetch(request,env){
   const url=new URL(request.url)
@@ -10,12 +14,17 @@ export default {
    }
    return app.fetch(request,env)
   }
-  // Leave the fragment out of Location so browsers retain #live invitations.
-  if(url.pathname==='/whiteboard.html'||url.pathname==='/whiteboard/'){
-   url.pathname='/whiteboard'
-   return Response.redirect(url.href,308)
+  for(const [route,file] of pages){
+   if(url.pathname===file||url.pathname===route+'/'){
+    // Preserve queries and let browsers inherit the original #live fragment.
+    url.pathname=route
+    return Response.redirect(url.href,308)
+   }
+   if(url.pathname===route){
+    url.pathname=file
+    break
+   }
   }
-  if(url.pathname==='/whiteboard')url.pathname='/whiteboard.html'
   if(url.pathname==='/')url.pathname='/index.html'
   const asset=new Request(url,request)
   asset.headers.delete('Authorization')
