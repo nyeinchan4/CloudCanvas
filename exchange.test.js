@@ -1,0 +1,77 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {deflateRawSync} from 'node:zlib'
+import {execFileSync} from 'node:child_process'
+import {toDrawio,inflatePage,fromCells} from './interchange.js'
+import {secret,room,snapshot} from './live.js'
+import worker from './dist/server/index.js'
+test('draw.io compression supports unicode and percent signs',async()=>{
+ const xml='<mxGraphModel><root>25% မြန်မာ</root></mxGraphModel>'
+ assert.equal(await inflatePage(deflateRawSync(encodeURIComponent(xml)).toString('base64')),xml)
+})
+test('editable groups, text, images and edges round trip through XML',()=>{
+ const base={strokeColor:'#112233',strokeWidth:2,strokeStyle:'solid',angle:0,opacity:100,x:50,y:100,width:60,height:70,groupIds:['boundary'],backgroundColor:'transparent'}
+ const xml=toDrawio([{...base,type:'rectangle',id:'a'},{...base,type:'text',id:'label',containerId:'a',text:'R&D <db>'},{...base,type:'image',id:'b',x:200,fileId:'picture'},{...base,type:'arrow',id:'c',points:[[0,0],[150,0]],startBinding:{elementId:'a'},endBinding:{elementId:'b'},endArrowhead:'arrow'}],{picture:{dataURL:'data:image/png;base64,AA=='}})
+ const result=JSON.parse(execFileSync('python3',['-c','import sys,json,xml.etree.ElementTree as t; print(json.dumps([(e.attrib,e.find("mxGeometry").attrib) for e in t.fromstring(sys.stdin.read()).iter("mxCell") if e.find("mxGeometry") is not None]))'],{input:xml}))
+ const {parts,files}=fromCells(result.map(([a,g])=>({getAttribute:k=>a[k],querySelector:()=>({getAttribute:k=>g[k],querySelectorAll:()=>[]})})))
+ assert.equal(parts[0].label.text,'R&D <db>')
+ assert.equal(parts[1].x,200)
+ assert.equal(parts[0].groupIds[0],parts[1].groupIds[0])
+ assert.equal(parts[2].end.id,parts[1].id)
+ assert.equal(files[0].dataURL,'data:image/png;base64,AA==')
+})
+test('encrypted session handles stale revisions, unchanged polls and end',async t=>{
+ let current=null,seq=0
+ const ROOMS={
+  async put(k,body,{onlyIf}){
+   if(onlyIf.etagMatches!==current?.etag)return null
+   current={etag:String(++seq),body:await new Response(body).arrayBuffer()}
+   return current
+  },
+  async get(k,options){return current&&options.onlyIf?.etagDoesNotMatch===current.etag?{etag:current.etag}:current},
+  async delete(){current=null}
+ }
+ t.mock.method(globalThis,'fetch',(path,opts)=>worker.fetch(new Request('https://example.org'+path,{...opts,headers:{...opts.headers,Origin:'https://example.org','Content-Length':String(opts.body?.size||0)}}),{ROOMS}))
+ const key=secret(),a=await room(key),b=await room(key)
+ const value=snapshot([{id:'secret-drawing',fileId:'logo'}],{logo:{id:'logo'},unused:{id:'unused'}})
+ const tag=await a.write(value)
+ assert.ok(tag)
+ assert.ok(!Buffer.from(current.body).includes('secret-drawing'))
+ assert.equal(await a.read(tag),null)
+ assert.deepEqual(await b.read(),{...value,version:tag})
+ assert.equal(value.files.unused,undefined)
+ const next=await a.write({...value,elements:[]},tag)
+ assert.ok(next)
+ assert.equal(await b.write(value,tag),null)
+ assert.equal((await b.read(tag)).version,next)
+ await b.end()
+ await assert.rejects(()=>a.read(),/ended/)
+})
+
+import {convertDiagram} from './interchange.js'
+test('arrows attach to images after conversion without losing labels or other arrows',()=>{
+ const parts=[{id:'service',type:'image',x:50},{id:'server',type:'rectangle',x:250,boundElements:[{type:'text',id:'name'}]},
+  {id:'forward',startArrowhead:null,points:[[0,0],[140,0]],type:'arrow',x:70,start:{id:'service'},end:{id:'server'}},
+  {id:'return',type:'arrow',x:210,start:{id:'server'},end:{id:'service'}},
+  {id:'broken',type:'arrow',x:20,start:{id:'missing'}}]
+ const result=convertDiagram(parts,(input,options)=>{
+  assert.equal(options.regenerateIds,false)
+  assert.ok(input.every(e=>!e.start&&!e.end))
+  return input
+ },80)
+ const [image,rect,a,b,c]=result
+ assert.equal(image.x,130)
+ assert.deepEqual(image.boundElements.map(e=>e.id),['forward','return'])
+ assert.deepEqual(rect.boundElements.map(e=>e.id),['name','forward','return'])
+ assert.equal(a.startBinding.elementId,image.id)
+ assert.equal(b.endBinding.elementId,image.id)
+ assert.equal(a.endBinding.elementId,rect.id)
+ assert.equal(c.startBinding,undefined)
+ assert.match(toDrawio(result.slice(1),{}),/target="v0"/)
+})
+test('a room path alone does not grant read, update or delete access',async()=>{
+ for(const method of ['GET','PUT','DELETE'])for(const key of ['','b'.repeat(64)]){
+  const request=new Request('https://example.org/api/rooms/'+'a'.repeat(64),{method,headers:{'X-Room-Key':key,Origin:'https://example.org'}})
+  assert.equal((await worker.fetch(request,{})).status,403)
+ }
+})
