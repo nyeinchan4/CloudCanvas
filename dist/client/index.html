@@ -2,7 +2,7 @@
 <body><header class="ccHeader"><a href="./"><img src="cloud.svg" alt=""><b>CloudCanvas</b></a><small></small><button aria-label="Switch theme" title="Switch theme"></button></header>
 <script>function paint(){const dark=localStorage.theme==='dark';document.body.classList.toggle('dark',dark);document.querySelector('button').textContent=dark?'☀':'☾'}paint();document.querySelector('button').onclick=()=>{localStorage.theme=localStorage.theme==='dark'?'light':'dark';paint()}</script>
 <main class="hub"><h1>Choose a tool</h1><p>Explore cloud infrastructure or start with a blank canvas.</p>
-<div class="tools"><a href="visualizer.html">
+<div class="tools"><a href="/cloudformation-visualizer">
 <svg viewBox="0 0 480 226" aria-hidden="true">
 <g stroke="#8496b2" stroke-width="2" fill="none"><path d="M203 113H295V64H351M295 113V163H351"/><circle cx="295" cy="113" r="4" fill="#ff8100" stroke="none"/></g>
 <rect x="61" y="44" width="172" height="138" rx="12" fill="#172438"/>
