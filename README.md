@@ -1,12 +1,33 @@
 # CloudCanvas Public
 
-This is a prebuilt, public Cloudflare Workers release. The home page, visualizer, whiteboard and sharing work without a CloudCanvas account. No password or secrets file is needed.
+CloudCanvas runs on Cloudflare Workers. The home page, visualizer, whiteboard and sharing work without a CloudCanvas account. No password or secrets file is needed.
+
+## Development
+
+Use Node.js 24. Start a feature branch from develop. Commit the source and regenerated client assets together, then open a pull request for review. Keep master as the production branch.
+
+```bash
+npm ci
+npm run build
+npm test
+npm run check
+```
+
+The visualizer starts at app.js. The React whiteboard starts at board.jsx. The build scripts regenerate dist/client/app.js, board.js, editor.css and the bundled fonts. HTML, custom styles and icon catalogs are maintained directly under dist/client. The Worker entry point is worker.js and the room handler lives in dist/server/index.js.
+
+CI checks for stale generated assets, runs the tests, performs a Worker dry run and exercises encrypted rooms using local R2. CI needs no deployment credentials. The existing Workers connection can keep deploying the checked-in dist directory with npx wrangler deploy. The npm deploy and dev scripts also rebuild automatically.
+
+### Offline data
+
+- schema.json comes from @aws-cdk/aws-service-spec 0.1.242. Regenerate with `python3 scripts/spec.py /path/to/db.json.gz`.
+- aws.js contains AWS Architecture Icons from aws-icons 3.3.0. See dist/client/THIRD-PARTY.txt for attribution.
+- To regenerate the whiteboard catalogs, extract @markdown-viewer/drawio2svg@1.5.5 and @threeveloper/azure-react-icons@1.1.1 into separate directories with React available to the latter. Run `node scripts/icons.mjs DRAWIO_PACKAGE_ROOT AZURE_PACKAGE_ROOT`.
 
 ## Deploy
 
 Use Node.js 24 and npm. Enable R2 and configure workers.dev in your Cloudflare account. Check that the cloudcanvas Worker name is available or belongs to the deployment you intend to update. Use a dedicated private cloudcanvas-rooms bucket. If changing the bucket name, update both wrangler.json and the bucket script in package.json.
 
-Extract the zip and run these commands inside CloudCanvas-Public.
+Run these commands from the repository root. Skip bucket creation for an existing deployment.
 
 ```bash
 npm ci
