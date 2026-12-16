@@ -1,0 +1,14 @@
+{
+  "name": "cloudcanvas-workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "check": "wrangler deploy --dry-run",
+    "bucket": "wrangler r2 bucket create cloudcanvas-rooms"
+  },
+  "dependencies": {
+    "wrangler": "4.173.1"
+  }
+}
