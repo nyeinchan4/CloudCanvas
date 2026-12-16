@@ -10,6 +10,12 @@ export default {
    }
    return app.fetch(request,env)
   }
+  // Leave the fragment out of Location so browsers retain #live invitations.
+  if(url.pathname==='/whiteboard.html'||url.pathname==='/whiteboard/'){
+   url.pathname='/whiteboard'
+   return Response.redirect(url.href,308)
+  }
+  if(url.pathname==='/whiteboard')url.pathname='/whiteboard.html'
   if(url.pathname==='/')url.pathname='/index.html'
   const asset=new Request(url,request)
   asset.headers.delete('Authorization')
