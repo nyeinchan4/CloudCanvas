@@ -1,3 +1,5 @@
+import {routeAI} from "./mcp.js"
+export {BoardQueue} from "./mcp.js"
 import app from './dist/server/index.js'
 const pages=[
  ['/whiteboard','/whiteboard.html'],
@@ -6,6 +8,7 @@ const pages=[
 export default {
  async fetch(request,env){
   const url=new URL(request.url)
+  if(url.pathname.startsWith("/api/ai")||url.pathname.startsWith("/mcp/"))return routeAI(request,env,url)
   if(url.pathname.startsWith('/api/rooms/')){
    if(request.method==='PUT' && request.headers.get('X-Version')==='new'){
     const key=request.headers.get('CF-Connecting-IP')||'local'

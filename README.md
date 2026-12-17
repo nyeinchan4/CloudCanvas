@@ -52,3 +52,30 @@ Only the deployer signs in to Cloudflare. Skip npm run bucket if the dedicated b
 ## Local verification
 
 In one terminal run npm run dev -- --port 8813 and in another run node smoke.mjs. This tests anonymous access and two encrypted rooms against local storage. It does not contact Google.
+
+## Whiteboard AI (MCP)
+
+Open a local board, select **AI** before **Share**, then **Connect for 24 hours**.
+Use a client supporting Streamable HTTP and custom headers. Paste the URL and
+set the Authorization header to `Bearer <token>` or copy the JSON configuration
+for clients using `mcpServers`. Keep the token out of Git and chat. Replace
+the configuration after expiry. No AI model or subscription is bundled.
+
+Try asking your client to use draw_diagram to draw three labeled rectangles
+for a load balancer, API and database, connected by arrows. Each batch can
+contain 80 editable elements. Shape coordinates start at the top left,
+relative to the center of the board when connected. Lines use endpoints
+and are not bound to shapes. list_drawings returns submissions only.
+
+Keep the board open in one tab. It polls every three seconds and picks up
+pending batches when reopened before expiry. Existing board contents and
+Drive credentials stay local. Access credentials are stored in this browser
+profile. Anyone with the agent token can append drawings and read submitted
+batches. The Worker stores batches (including labels) in a per-session SQLite
+Durable Object with a cleanup alarm. The 24-hour deadline is enforced even
+if cleanup is delayed. Use **AI → Revoke** before deleting a board or clearing
+browser storage. Revocation removes queued data and leaves applied edits intact.
+Shared live rooms do not expose this control.
+
+Deploy the Worker and assets together with the AI_BOARDS binding and v1
+migration in wrangler.json. Polling and storage count toward Cloudflare usage.

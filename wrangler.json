@@ -25,5 +25,21 @@
         "period": 60
       }
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "AI_BOARDS",
+        "class_name": "BoardQueue"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "BoardQueue"
+      ]
+    }
   ]
 }
