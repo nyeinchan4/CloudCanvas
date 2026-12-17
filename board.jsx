@@ -1,3 +1,4 @@
+import {BoardAI} from "./BoardAI.jsx"
 import {DriveSync} from './DriveSync.jsx'
 import {buildBackup} from './backup.js'
 import {Collections} from './Collections.jsx'
@@ -189,6 +190,7 @@ function Board({data,failed,session,catalog,change}){
   if(!await flush())throw Error('Could not save the current board. Check available browser storage.')
   return buildBackup(await storage,catalog)
  }}/>}
+ {catalog&&<BoardAI board={catalog.folders.flatMap(f=>f.boards).find(b=>b.id===catalog.active)} api={api} flush={flush} closeIcons={()=>toggle(false)}/>}
  <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)}/>
  <button className="ccPrimary" onClick={()=>toggle(!show)} aria-expanded={show}>Cloud icons</button>
  <button title="Switch theme" aria-label="Switch theme" onClick={()=>{localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>{dark?'☀':'☾'}</button></header>
