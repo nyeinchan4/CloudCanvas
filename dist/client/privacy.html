@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy Policy · CloudCanvas</title><link rel="stylesheet" href="suite.css"><link rel="icon" href="cloud.svg"><style>
+.policy{max-width:740px;margin:auto;padding:clamp(28px,6vw,64px) 22px;font-size:16px;line-height:1.65}
+.policy h1{font-size:clamp(34px,6vw,48px);letter-spacing:-.04em;line-height:1.12;margin:0}
+.policy h2{margin:1.6em 0 .4em;font-size:22px;line-height:1.3}
+.policy p,.policy li{color:var(--soft);margin:.7em 0}
+.policy strong{color:var(--ink)}
+.policy a{color:inherit;text-underline-offset:3px}
+.policy ul,.policy ol{padding-left:1.4em}
+.policy .intro{background:var(--panel);border-left:4px solid var(--orange);padding:16px 20px;margin:24px 0}
+</style></head>
+<body><header class="ccHeader"><a href="./"><img src="cloud.svg" alt=""><b>CloudCanvas</b></a><small></small><button aria-label="Switch theme" title="Switch theme"></button></header>
+<script>function paint(){const dark=localStorage.theme==='dark';document.body.classList.toggle('dark',dark);document.querySelector('button').textContent=dark?'☀':'☾'}paint();document.querySelector('button').onclick=()=>{localStorage.theme=localStorage.theme==='dark'?'light':'dark';paint()}</script>
+<main class="policy">
+<h1>Privacy Policy</h1>
+<p>CloudCanvas · Updated December 17, 2026</p>
+<p class="intro">You can visualize templates and draw on the whiteboard without signing in. <strong>Google Drive is optional.</strong> When you choose to back up, CloudCanvas uploads every board and collection in this browser profile to the Google account you select.</p>
+<h2>What stays in your browser</h2>
+<p>CloudCanvas processes CloudFormation templates locally. Your browser stores whiteboards, collections and preferences until you delete them or clear site data. Anyone using the same browser profile can open your local boards. Switching Google accounts leaves this workspace unchanged.</p>
+<h2>How Sync Drive works</h2>
+<p>Google handles sign-in. CloudCanvas requests the <code>drive.file</code> permission for files it creates or that you explicitly make available to it. It does not request access to your entire Drive.</p>
+<ul>
+<li><strong>Back up to Google Drive.</strong> CloudCanvas finds or creates a private folder named “CloudCanvas Backups” and saves a new compressed file containing collection and board names, drawings, text and embedded files.</li>
+<li><strong>Restore from Drive.</strong> CloudCanvas looks for its own private backups in your account. It reads file IDs, names, creation dates, sizes, backup tags, ownership and sharing status to identify and list them. It downloads the backup you select. Confirming the restore adds local copies alongside existing boards.</li>
+</ul>
+<h2>How we protect and use Google data</h2>
+<p>Your browser sends Drive requests directly to Google over HTTPS. CloudCanvas keeps the access token in memory. Our servers do not receive the token or a copy of your Drive backup during backup or restore. CloudCanvas does not encrypt the archive itself. Anyone who obtains the file can read its contents.</p>
+<p>We use Google data only for the backup and restore features you request. We do not sell it, use it for advertising or AI training, or send it to other services as part of Drive sync. Our use and transfer of Google API data follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<h2>Sharing and hosting</h2>
+<p>Cloudflare hosts CloudCanvas and processes connection information such as IP addresses. We use IP addresses to limit room creation. If you choose Share, CloudCanvas stores an encrypted board snapshot on Cloudflare. Anyone with the full invitation link can view and edit the board, including content you restored. End the session to stop live access. Stored snapshots may remain after a session ends.</p>
+<p>If you connect an AI client, Cloudflare stores submitted drawings and labels for the session. Anyone with the session credentials can access submissions. Access expires after 24 hours, with cleanup scheduled at expiry. Use AI → Revoke to remove queued data sooner. Applied drawings remain on your board.</p>
+<h2>How to disconnect and delete your data</h2>
+<ol>
+<li>To revoke future access, open <a href="https://myaccount.google.com/connections">Google Account connections</a>, select CloudCanvas and remove access. This leaves existing files in place.</li>
+<li>Backups stay in Drive until you delete them. Open <a href="https://drive.google.com/">Google Drive</a>, remove the files in “CloudCanvas Backups” and permanently delete them from Trash.</li>
+<li>Delete local boards in the whiteboard or clear this site's browser data to remove the whole local workspace. Save anything you want to keep first. Delete downloaded files and synced folder copies separately.</li>
+</ol>
+<h2>Privacy questions</h2>
+<p>For help with Google data or deletion, contact CloudCanvas using the support email shown on Google's consent screen. Never send access tokens, invitation links or backup files.</p>
+<p><a href="/">Back to CloudCanvas</a></p>
+</main></body></html>

@@ -2,6 +2,7 @@ import {routeAI} from "./mcp.js"
 export {BoardQueue} from "./mcp.js"
 import app from './dist/server/index.js'
 const pages=[
+ ['/privacy','/privacy.html'],
  ['/whiteboard','/whiteboard.html'],
  ['/cloudformation-visualizer','/visualizer.html']
 ]
