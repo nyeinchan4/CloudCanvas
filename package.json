@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/visualizer.mjs && node scripts/board.mjs",
+    "build": "node scripts/icon-index.mjs && node scripts/visualizer.mjs && node scripts/board.mjs",
     "test": "node --test",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",

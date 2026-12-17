@@ -147,13 +147,13 @@ function Board({data,failed,session,catalog,change}){
   pending.current={...pref.current,elements:live,files:used,appState:{scrollX,scrollY,zoom,viewBackgroundColor,gridSize,gridModeEnabled,name}}
   revision.current++;notice('Saving…');clearTimeout(timer.current);timer.current=setTimeout(flush,280)
  }
- function style(next,f){
+ function style(next,f,applyToExisting=false){
   const editor=api.current
   if(!editor)return
   setMode(next);setFont(f);pref.current={mode:next,font:f}
   const appState=defaults(next,f),selected=editor.getAppState().selectedElementIds
   const elements=editor.getSceneElementsIncludingDeleted().map(e=>{
-   if(!selected[e.id]&&!selected[e.containerId])return e
+   if(!applyToExisting&&!selected[e.id]&&!selected[e.containerId])return e
    if(e.type==='text')return newElementWith(e,{fontFamily:appState.currentItemFontFamily,lineHeight:1.25})
    if(!['rectangle','ellipse','diamond','line','arrow'].includes(e.type))return e
    return newElementWith(e,{roughness:appState.currentItemRoughness,fillStyle:appState.currentItemFillStyle,roundness:next==='Professional'||e.type==='ellipse'?null:{type:e.type==='rectangle'?3:2}})
@@ -190,7 +190,7 @@ function Board({data,failed,session,catalog,change}){
   if(!await flush())throw Error('Could not save the current board. Check available browser storage.')
   return buildBackup(await storage,catalog)
  }}/>}
- {catalog&&<BoardAI board={catalog.folders.flatMap(f=>f.boards).find(b=>b.id===catalog.active)} api={api} flush={flush} closeIcons={()=>toggle(false)}/>}
+ {catalog&&<BoardAI board={catalog.folders.flatMap(f=>f.boards).find(b=>b.id===catalog.active)} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup}/>}
  <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)}/>
  <button className="ccPrimary" onClick={()=>toggle(!show)} aria-expanded={show}>Cloud icons</button>
  <button title="Switch theme" aria-label="Switch theme" onClick={()=>{localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>{dark?'☀':'☾'}</button></header>
