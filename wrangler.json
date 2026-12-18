@@ -31,6 +31,10 @@
       {
         "name": "AI_BOARDS",
         "class_name": "BoardQueue"
+      },
+      {
+        "name": "LIVE_ROOMS",
+        "class_name": "LiveRoom"
       }
     ]
   },
@@ -39,6 +43,12 @@
       "tag": "v1",
       "new_sqlite_classes": [
         "BoardQueue"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "LiveRoom"
       ]
     }
   ]
