@@ -4,7 +4,7 @@ import {readBackup,restoredCatalog} from './backup.js'
 import {driveClient,loadGoogle,authorize,upload,backups,download} from './drive.js'
 
 
-export function DriveSync({catalog,backup,change}){
+export function DriveSync({catalog,backup,change,driveMenu}){
  const dialog=useRef(),input=useRef(),token=useRef()
  const [id]=useState(()=>driveClient(null)),[ready,setReady]=useState(false)
  const [busy,setBusy]=useState(''),[message,tell]=useState(''),[error,warn]=useState('')
@@ -25,6 +25,7 @@ export function DriveSync({catalog,backup,change}){
   clear();list(null);choose(null);dialog.current.showModal()
   if(!ready)connect()
  }
+ React.useImperativeHandle(driveMenu,()=>open)
  function drive(restore){
   run('Waiting for Google…',async()=>{
    const access=await authorize(id)
@@ -68,9 +69,7 @@ export function DriveSync({catalog,backup,change}){
    tell('Restored '+copies.length+' boards. Open Collections to view them.')
   })
  }
- return <>
- <button className="ccOutline ccDrive" onClick={open}><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"><path fill="#249b60" d="M8 2h8L6 20H2l-2-4z"/><path fill="#ffb51a" d="M8 2h8l8 14h-8z"/><path fill="#4285f4" d="M8 13h14l2 3-3 5H4z"/></svg>Sync Drive</button>
- <dialog ref={dialog} className="ccDialog ccBackup" aria-label="Sync Drive" onCancel={e=>{if(busy)e.preventDefault()}} onClose={()=>{token.current=null;choose(null);list(null)}} onKeyDown={e=>e.stopPropagation()}>
+ return <dialog ref={dialog} className="ccDialog ccBackup" aria-label="Sync Drive" onCancel={e=>{if(busy)e.preventDefault()}} onClose={()=>{token.current=null;choose(null);list(null)}} onKeyDown={e=>e.stopPropagation()}>
  <div className="ccRow"><b>Sync Drive</b><button disabled={!!busy} aria-label="Close backup" onClick={()=>dialog.current.close()}>✕</button></div>
  <fieldset disabled={!!busy}>
  {copy?<><h3>Restore as new collections?</h3>
@@ -95,5 +94,5 @@ export function DriveSync({catalog,backup,change}){
  </fieldset>
  {(busy||message)&&<p role="status">{busy||message}</p>}{error&&<p role="alert">{error}</p>}
  {link&&<a target="_blank" rel="noreferrer" href={link}>Open backup folder ↗</a>}
- </dialog></>
+ </dialog>
 }

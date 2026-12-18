@@ -113,7 +113,7 @@ function Board({data,failed,session,catalog,change}){
  const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false),[menuOpen,setMenuOpen]=useState(false),[liveState,setLiveState]=useState({peers:1,ended:false})
  const [status,notice]=useState(session?(session.role==='view'?'View-only · Live':'Live · Synced'):failed?'Storage unavailable':'Saved locally')
  const [placement,setPlacement]=useState(null),[cursor,setCursor]=useState(null)
- const fileMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null),menuWrap=useRef()
+ const fileMenu=useRef(),driveMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null),menuWrap=useRef()
  const pref=useRef({mode,font})
  const bind=useRef(editor=>api.current=editor),changed=useRef((...args)=>save(...args))
  const initial=useRef({elements:data.elements||[],files:data.files||{},libraryItems:data.library||[],appState:{...data.appState,...defaults(mode,font)}})
@@ -314,7 +314,7 @@ function Board({data,failed,session,catalog,change}){
  <small role="status">{status}</small>
  {!isViewOnly&&<div className="ccGroup" title="Applies to selected objects and new drawings">{['Personal','Professional'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>style(m,font)}>{m}</button>)}</div>}
  {!isViewOnly&&mode==='Professional'&&<select aria-label="Professional font" value={font} onChange={e=>style(mode,e.target.value)}>{Object.keys(presets).map(f=><option key={f}>{f}</option>)}</select>}
- {catalog&&<DriveSync catalog={catalog} change={change} backup={async()=>{
+ {catalog&&<DriveSync catalog={catalog} driveMenu={driveMenu} change={change} backup={async()=>{
   if(!await flush())throw Error('Could not save the current board. Check available browser storage.')
   return buildBackup(await storage,catalog)
  }}/>}
@@ -341,6 +341,10 @@ function Board({data,failed,session,catalog,change}){
    {!isViewOnly&&<button role="menuitem" aria-pressed={show} onClick={()=>{setMenuOpen(false);toggle(!show)}}>
     <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.5 19h11a4.5 4.5 0 0 0 .9-8.9A6 6 0 0 0 6.8 8.3 4 4 0 0 0 6.5 19Z"/></svg>
     <span>Cloud icons</span>
+   </button>}
+   {catalog&&<button role="menuitem" onClick={()=>{setMenuOpen(false);driveMenu.current?.()}}>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path fill="#249b60" d="M8 2h8L6 20H2l-2-4z"/><path fill="#ffb51a" d="M8 2h8l8 14h-8z"/><path fill="#4285f4" d="M8 13h14l2 3-3 5H4z"/></svg>
+    <span>Sync Drive</span>
    </button>}
    <hr/>
    <button role="menuitem" onClick={()=>{setMenuOpen(false);localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>
