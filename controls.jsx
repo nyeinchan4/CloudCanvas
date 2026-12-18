@@ -62,7 +62,7 @@ export async function materializeEntries(entries){
  return items
 }
 
-export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcons,boardName,onPlaceDiagrams,onAutoPlaceDiagrams,liveHooks}){
+export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcons,boardName,onPlaceDiagrams,onAutoPlaceDiagrams,liveHooks,onLiveState}){
  const [panel,open]=useState(session?.created?'live':''),[message,tell]=useState(''),[entries,setEntries]=useState([]),[busy,wait]=useState(false)
  const [ttl,setTtl]=useState(86400),[peers,setPeers]=useState(1),[expiresAt,setExpiresAt]=useState(session?.expiresAt||session?.client?.expiresAt||null)
  const [displayName,setDisplayName]=useState(()=>{
@@ -104,6 +104,7 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
   return()=>window.removeEventListener('keydown',shortcut,true)
  },[isViewOnly])
  const [ended,end]=useState(false),dialog=useRef()
+ useEffect(()=>{onLiveState?.({peers,ended})},[peers,ended])
  useEffect(()=>{
   if(panel){dialog.current.showModal();closeIcons()}
   else dialog.current.close()
@@ -354,11 +355,7 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
  const roleBadge=session?(session.client.isOwner?'Host':isViewOnly?'View-only':'Editor'):''
  const expiryText=formatExpiry(expiresAt)
 
- return <>
- {!isViewOnly&&<button className="ccOutline" onClick={()=>show('open')} title="Import one or more draw.io / XML files or open an Excalidraw file">Import</button>}
- <button className="ccOutline" onClick={exportExcalidraw} title="Export this board as an .excalidraw file">Export</button>
- <button className="ccOutline" onClick={()=>show('live')}>{session&&!ended?('● '+(peers>1?peers+' · ':'')):''}Share</button>
- <dialog ref={dialog} className="ccDialog" aria-labelledby="ccDialogTitle" onClose={()=>open('')} onCancel={e=>{if(busy)e.preventDefault()}} onKeyDown={e=>e.stopPropagation()}>
+ return <dialog ref={dialog} className="ccDialog" aria-labelledby="ccDialogTitle" onClose={()=>open('')} onCancel={e=>{if(busy)e.preventDefault()}} onKeyDown={e=>e.stopPropagation()}>
  <div className="ccRow"><b id="ccDialogTitle">{panel==='open'?'Import diagrams':'Share'}</b><button disabled={busy} aria-label="Close" onClick={()=>open('')}>✕</button></div>
  {panel==='open'?<>
  <p>Select one or multiple <strong>.drawio</strong> / <strong>.xml</strong> files to place onto this board, or open an <strong>.excalidraw</strong> file.</p>
@@ -414,5 +411,5 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
  <button className="ccPrimary" disabled={busy} onClick={()=>run(start)}>Start live session</button>
  </>}
  {message&&<p role="status">{message}</p>}
- </dialog></>
+ </dialog>
 }
