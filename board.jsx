@@ -3,7 +3,8 @@ import {DriveSync} from './DriveSync.jsx'
 import {buildBackup} from './backup.js'
 import {Collections} from './Collections.jsx'
 import {firstCatalog,boardKeys} from './collections.js'
-import {Controls,BoardMenu} from './controls.jsx'
+import {Controls,BoardMenu,readDrawioQueue,materializeEntries} from './controls.jsx'
+import {convertDiagram} from './interchange.js'
 import {room} from './live.js'
 import {awsGroups,groupParts} from './awsGroups.js'
 import React,{useEffect,useRef,useState} from 'react'
@@ -111,7 +112,8 @@ function Board({data,failed,session,catalog,change}){
  const [mode,setMode]=useState(data.mode||'Personal'),[font,setFont]=useState(data.font||'Inter')
  const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false)
  const [status,notice]=useState(session?'Live · Synced':failed?'Storage unavailable':'Saved locally')
- const fileMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef()
+ const [placement,setPlacement]=useState(null),[cursor,setCursor]=useState(null)
+ const fileMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false)
  const pref=useRef({mode,font})
  const bind=useRef(editor=>api.current=editor),changed=useRef((...args)=>save(...args))
  const initial=useRef({elements:data.elements||[],files:data.files||{},libraryItems:data.library||[],appState:{...data.appState,...defaults(mode,font)}})
@@ -136,6 +138,120 @@ function Board({data,failed,session,catalog,change}){
   window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',hide)
   return()=>{window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',hide)}
  },[])
+ useEffect(()=>{
+  if(!placement)return
+  function down(e){
+   if(e.key==='Escape'){e.preventDefault();setPlacement(null);setCursor(null);notice('Placement cancelled')}
+   if(e.code==='Space')spaceHeld.current=true
+  }
+  function up(e){if(e.code==='Space')spaceHeld.current=false}
+  window.addEventListener('keydown',down,true);window.addEventListener('keyup',up,true)
+  return()=>{spaceHeld.current=false;window.removeEventListener('keydown',down,true);window.removeEventListener('keyup',up,true)}
+ },[placement])
+ function appendDiagramAt(item,sceneX,sceneY,select=true){
+  const editor=api.current
+  if(!editor)return []
+  const existing=editor.getSceneElementsIncludingDeleted()
+  const dx=sceneX-(item.bounds.minX+item.bounds.width/2)
+  const dy=sceneY-(item.bounds.minY+item.bounds.height/2)
+  const added=convertDiagram(item.parts,convertToExcalidrawElements,dx,dy)
+  if(item.files?.length){
+   const known=editor.getFiles()
+   const fresh=item.files.filter(f=>!known[f.id])
+   if(fresh.length)editor.addFiles(fresh)
+  }
+  editor.setActiveTool({type:'selection'})
+  editor.updateScene({
+   elements:[...existing,...added],
+   appState:select?{selectedElementIds:Object.fromEntries(added.map(e=>[e.id,true])),selectedGroupIds:{},openMenu:null}:{openMenu:null},
+   captureUpdate:CaptureUpdateAction.IMMEDIATELY
+  })
+  return added
+ }
+ function autoPlaceDiagrams(items){
+  const editor=api.current
+  if(!editor||!items?.length)return
+  const existing=editor.getSceneElementsIncludingDeleted()
+  const live=existing.filter(e=>!e.isDeleted)
+  const state=editor.getAppState()
+  const r=stage.current?.getBoundingClientRect()
+  const center=r?viewportCoordsToSceneCoords({clientX:r.left+r.width/2,clientY:r.top+r.height/2},state):{x:0,y:0}
+  let cursorX=live.length?Math.max(...live.map(e=>e.x+(e.width||0)))+80:center.x-items[0].bounds.width/2
+  const baseY=live.length?Math.min(...live.map(e=>e.y)):center.y-items[0].bounds.height/2
+  const allAdded=[],fileMap=new Map()
+  let simplified=0
+  for(const item of items){
+   const dx=cursorX-item.bounds.minX
+   const dy=baseY-item.bounds.minY
+   allAdded.push(...convertDiagram(item.parts,convertToExcalidrawElements,dx,dy))
+   for(const f of item.files||[])fileMap.set(f.id,f)
+   simplified+=item.simplified||0
+   cursorX+=item.bounds.width+80
+  }
+  const known=editor.getFiles()
+  const fresh=[...fileMap.values()].filter(f=>!known[f.id])
+  if(fresh.length)editor.addFiles(fresh)
+  editor.setActiveTool({type:'selection'})
+  editor.updateScene({
+   elements:[...existing,...allAdded],
+   appState:{selectedElementIds:Object.fromEntries(allAdded.map(e=>[e.id,true])),selectedGroupIds:{},openMenu:null},
+   captureUpdate:CaptureUpdateAction.IMMEDIATELY
+  })
+  if(allAdded.length)editor.scrollToContent(allAdded,{fitToContent:true,maxZoom:1})
+  setPlacement(null);setCursor(null)
+  notice('Placed '+items.length+(items.length===1?' diagram':' diagrams')+(simplified?' ('+simplified+' simplified)':''))
+ }
+ function startPlacement(items){
+  if(!items?.length)return
+  toggle(false)
+  setPlacement({items,index:0,placed:0,simplified:0})
+  notice('Click on the whiteboard to place '+items[0].label)
+ }
+ function placeCurrentAt(clientX,clientY){
+  const editor=api.current
+  if(!editor||!placement)return
+  const item=placement.items[placement.index]
+  const {x,y}=viewportCoordsToSceneCoords({clientX,clientY},editor.getAppState())
+  appendDiagramAt(item,x,y,true)
+  const placed=placement.placed+1
+  const simplified=placement.simplified+(item.simplified||0)
+  const nextIndex=placement.index+1
+  if(nextIndex>=placement.items.length){
+   setPlacement(null);setCursor(null)
+   notice('Placed '+placed+(placed===1?' diagram':' diagrams')+(simplified?' ('+simplified+' simplified)':''))
+  }else{
+   setPlacement({...placement,index:nextIndex,placed,simplified})
+   notice('Click on the whiteboard to place '+placement.items[nextIndex].label)
+  }
+ }
+ function skipCurrent(){
+  if(!placement)return
+  const nextIndex=placement.index+1
+  if(nextIndex>=placement.items.length){
+   setPlacement(null);setCursor(null)
+   notice(placement.placed?'Placed '+placement.placed+(placement.placed===1?' diagram':' diagrams'):'Placement finished')
+  }else{
+   setPlacement({...placement,index:nextIndex})
+   notice('Click on the whiteboard to place '+placement.items[nextIndex].label)
+  }
+ }
+ async function handleDroppedDrawio(files,clientX,clientY){
+  try{
+   notice('Loading '+files.length+(files.length===1?' file…':' files…'))
+   const lookup=await iconLookup().catch(()=>null)
+   const {entries}=await readDrawioQueue(files,lookup)
+   const items=await materializeEntries(entries)
+   if(items.length===1&&api.current){
+    const {x,y}=viewportCoordsToSceneCoords({clientX,clientY},api.current.getAppState())
+    appendDiagramAt(items[0],x,y,true)
+    notice('Placed '+items[0].label+(items[0].simplified?' ('+items[0].simplified+' simplified)':''))
+   }else{
+    startPlacement(items)
+   }
+  }catch(e){
+   notice(e.message||'Could not import dropped file')
+  }
+ }
  function save(elements,state,files){
   if(failed||session)return
   const {scrollX,scrollY,zoom,viewBackgroundColor,gridSize,gridModeEnabled,name}=state
@@ -178,6 +294,9 @@ function Board({data,failed,session,catalog,change}){
   editor.updateScene({elements:groupId?[...added,...existing]:[...existing,...added],appState:{selectedElementIds:Object.fromEntries(added.map(e=>[e.id,true])),selectedGroupIds:groupId?{[groupId]:true}:{}},captureUpdate:CaptureUpdateAction.IMMEDIATELY})
   if(r.width<720)toggle(false)
  }
+ const activeBoard=catalog?.folders.flatMap(f=>f.boards).find(b=>b.id===catalog.active)
+ const activeItem=placement?.items[placement.index]
+ const zoom=api.current?.getAppState().zoom?.value||1
  return <><header className="ccHeader"><a href="./" aria-label="CloudCanvas home" onClick={flush}><img src="cloud.svg" alt=""/><b>CloudCanvas</b></a><strong>Canvas Whiteboard</strong>
  {catalog&&<Collections catalog={catalog} change={async next=>{
   if(!await flush())throw Error('Could not save this board. Export a copy before switching.')
@@ -190,12 +309,42 @@ function Board({data,failed,session,catalog,change}){
   if(!await flush())throw Error('Could not save the current board. Check available browser storage.')
   return buildBackup(await storage,catalog)
  }}/>}
- {catalog&&<BoardAI board={catalog.folders.flatMap(f=>f.boards).find(b=>b.id===catalog.active)} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup}/>}
- <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)}/>
+ {catalog&&<BoardAI board={activeBoard} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup}/>}
+ <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams}/>
  <button className="ccPrimary" onClick={()=>toggle(!show)} aria-expanded={show}>Cloud icons</button>
  <button title="Switch theme" aria-label="Switch theme" onClick={()=>{localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>{dark?'☀':'☾'}</button></header>
- <div className="ccStage" ref={stage} onDragOverCapture={e=>{if(drag.current){e.preventDefault();e.stopPropagation()}}} onDropCapture={e=>{if(drag.current){e.preventDefault();e.stopPropagation();insert(drag.current,e);drag.current=null}}}>
- <Excalidraw excalidrawAPI={bind.current} initialData={initial.current} theme={dark?'dark':'light'} onChange={changed.current} onLibraryChange={items=>store('library',items).catch(()=>notice('Library save failed'))} UIOptions={{canvasActions:{toggleTheme:false}}}><BoardMenu fileMenu={fileMenu}/></Excalidraw>
+ <div className={'ccStage'+(placement?' placing':'')} ref={stage}
+  onPointerMoveCapture={e=>{
+   if(!placement||!stage.current)return
+   const r=stage.current.getBoundingClientRect()
+   setCursor({x:e.clientX-r.left,y:e.clientY-r.top})
+  }}
+  onPointerLeave={()=>{if(placement)setCursor(null)}}
+  onPointerDownCapture={e=>{
+   if(!placement)return
+   if(e.target.closest('.ccPlaceBar'))return
+   if(e.button!==0||spaceHeld.current)return
+   e.preventDefault();e.stopPropagation()
+   placeCurrentAt(e.clientX,e.clientY)
+  }}
+  onDragOverCapture={e=>{
+   if(drag.current||e.dataTransfer?.types?.includes('Files')){e.preventDefault();if(drag.current)e.stopPropagation()}
+  }}
+  onDropCapture={e=>{
+   if(drag.current){e.preventDefault();e.stopPropagation();insert(drag.current,e);drag.current=null;return}
+   const dropped=Array.from(e.dataTransfer?.files||[]).filter(f=>/\.(drawio|xml)$/i.test(f.name))
+   if(dropped.length){e.preventDefault();e.stopPropagation();handleDroppedDrawio(dropped,e.clientX,e.clientY)}
+  }}>
+ <Excalidraw excalidrawAPI={bind.current} initialData={initial.current} theme={dark?'dark':'light'} onChange={changed.current} onLibraryChange={items=>store('library',items).catch(()=>notice('Library save failed'))} UIOptions={{canvasActions:{toggleTheme:false,export:false,saveToActiveFile:false,saveAsImage:false,loadScene:false}}}><BoardMenu/></Excalidraw>
+ {activeItem&&<div className="ccPlaceBar" role="status">
+  <span>Placing {placement.index+1}/{placement.items.length}: <b>{activeItem.label}</b> — Click on the board</span>
+  <button type="button" className="ccPrimary" onClick={()=>autoPlaceDiagrams(placement.items.slice(placement.index))}>{placement.items.length-placement.index>1?'Auto-place remaining':'Auto-place'}</button>
+  {placement.items.length-placement.index>1&&<button type="button" onClick={skipCurrent}>Skip</button>}
+  <button type="button" onClick={()=>{setPlacement(null);setCursor(null);notice('Placement cancelled')}}>Cancel</button>
+ </div>}
+ {activeItem&&cursor&&<div className="ccPlaceGhost" style={{left:cursor.x,top:cursor.y,width:Math.max(48,activeItem.bounds.width*zoom),height:Math.max(32,activeItem.bounds.height*zoom)}}>
+  <span>{activeItem.label} · {Math.round(activeItem.bounds.width)}×{Math.round(activeItem.bounds.height)}</span>
+ </div>}
  {show&&<Picker close={()=>toggle(false)} insert={insert} drag={drag}/>}</div></>
 }
 const root=createRoot(document.getElementById('root'))
