@@ -3,7 +3,7 @@
 body{margin:0;--page:#f5f7fa;--panel:#fff;--ink:#142136;--line:#dbe2ec;--soft:#52647b;--accent:#c95000;--tint:#ffead6;--dot:#ced8e4;--orange:#ff8100;--hover:#eff4fa;background:var(--page);color:var(--ink);font:14px Inter,Arial,sans-serif}
 body.dark{color-scheme:dark;--page:#0c1017;--panel:#141b26;--ink:#f1f5ff;--soft:#b5c3d6;--line:#303b4d;--accent:#ffac54;--tint:#472d19;--hover:#273244;--dot:#344052}
 .ccHeader,.ccHeader a,.ccRow,.ccGroup{display:flex;align-items:center;gap:10px}
-.ccHeader{min-height:62px;padding:10px 2.4%;border-bottom:1px solid var(--line);background:var(--panel);gap:14px;position:relative;z-index:2}
+.ccHeader{min-height:62px;padding:10px 2.4%;border-bottom:1px solid var(--line);background:var(--panel);gap:14px;position:relative;z-index:1000}
 .ccHeader a{color:inherit;text-decoration:none;font:bold 22px Arial;letter-spacing:-.8px;gap:6px}
 .ccHeader a img{width:36px}
 .ccHeader strong{padding:4px 0 4px 16px;border-left:1px solid var(--line);font-size:14px}
@@ -17,7 +17,7 @@ body.dark{color-scheme:dark;--page:#0c1017;--panel:#141b26;--ink:#f1f5ff;--soft:
 .ccGroup{padding:3px;background:var(--page);border:1px solid var(--line);border-radius:10px;gap:3px}
 .ccGroup button[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:bold}
 #root{height:100dvh;display:flex;flex-direction:column}
-.ccStage{flex:1;min-height:0;position:relative}
+.ccStage{flex:1;min-height:0;position:relative;z-index:1;isolation:isolate}
 .ccStage .excalidraw,.ccStage .excalidraw.theme--dark{--color-primary:#de6600;--color-primary-darker:#bc5200;--color-primary-darkest:#9c4200;--color-primary-light:#ffae60;--color-primary-light-darker:#ff9335;--color-primary-lightest:var(--tint);--color-on-primary-container:var(--accent);--color-primary-container:var(--tint);--color-surface-primary-container:var(--tint);--color-surface-primary-container-hover:var(--tint);--color-surface-primary-container-darker:var(--tint);--color-selection:#ff8100}
 .ccPicker{position:absolute;right:12px;top:70px;bottom:56px;z-index:10;width:min(316px,calc(100vw - 24px));display:flex;flex-direction:column;padding:15px;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px #14213619}
 .ccPicker .ccRow{justify-content:space-between;font-size:16px}
@@ -147,7 +147,7 @@ body.dark{color-scheme:dark;--page:#0c1017;--panel:#141b26;--ink:#f1f5ff;--soft:
 .ccTopMenuWrap{position:relative}
 .ccMenuTrigger{display:inline-flex;align-items:center;justify-content:center;padding:8px 10px!important;position:relative}
 .ccLiveDot{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:999px;background:#24ac77}
-.ccTopMenu{position:absolute;right:0;top:calc(100% + 8px);z-index:25;min-width:196px;padding:6px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 12px 32px #14213626;display:flex;flex-direction:column;gap:2px}
+.ccTopMenu{position:absolute;right:0;top:calc(100% + 8px);z-index:120;min-width:196px;padding:6px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 12px 32px #14213626;display:flex;flex-direction:column;gap:2px}
 .ccTopMenu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 11px;border-radius:8px;font-size:13px}
 .ccTopMenu button[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:600}
 .ccTopMenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
