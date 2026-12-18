@@ -110,10 +110,10 @@ function Workspace({initial}){
 }
 function Board({data,failed,session,catalog,change}){
  const [mode,setMode]=useState(data.mode||'Personal'),[font,setFont]=useState(data.font||'Inter')
- const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false)
+ const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false),[menuOpen,setMenuOpen]=useState(false),[liveState,setLiveState]=useState({peers:1,ended:false})
  const [status,notice]=useState(session?(session.role==='view'?'View-only · Live':'Live · Synced'):failed?'Storage unavailable':'Saved locally')
  const [placement,setPlacement]=useState(null),[cursor,setCursor]=useState(null)
- const fileMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null)
+ const fileMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null),menuWrap=useRef()
  const pref=useRef({mode,font})
  const bind=useRef(editor=>api.current=editor),changed=useRef((...args)=>save(...args))
  const initial=useRef({elements:data.elements||[],files:data.files||{},libraryItems:data.library||[],appState:{...data.appState,...defaults(mode,font)}})
@@ -138,6 +138,13 @@ function Board({data,failed,session,catalog,change}){
   window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',hide)
   return()=>{window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',hide)}
  },[])
+ useEffect(()=>{
+  if(!menuOpen)return
+  const onDown=e=>{if(!menuWrap.current?.contains(e.target))setMenuOpen(false)}
+  const onKey=e=>{if(e.key==='Escape')setMenuOpen(false)}
+  window.addEventListener('pointerdown',onDown,true);window.addEventListener('keydown',onKey,true)
+  return()=>{window.removeEventListener('pointerdown',onDown,true);window.removeEventListener('keydown',onKey,true)}
+ },[menuOpen])
  useEffect(()=>{
   if(!placement)return
   function down(e){
@@ -312,9 +319,36 @@ function Board({data,failed,session,catalog,change}){
   return buildBackup(await storage,catalog)
  }}/>}
  {catalog&&<BoardAI board={activeBoard} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup}/>}
- <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams} liveHooks={liveHooks}/>
- {!isViewOnly&&<button className="ccPrimary" onClick={()=>toggle(!show)} aria-expanded={show}>Cloud icons</button>}
- <button title="Switch theme" aria-label="Switch theme" onClick={()=>{localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>{dark?'☀':'☾'}</button></header>
+ <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams} liveHooks={liveHooks} onLiveState={setLiveState}/>
+ <div className="ccTopMenuWrap" ref={menuWrap}>
+  <button className="ccOutline ccMenuTrigger" aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}>
+   <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+   {session&&!liveState.ended&&<span className="ccLiveDot" aria-hidden="true"/>}
+  </button>
+  {menuOpen&&<div className="ccTopMenu" role="menu">
+   {!isViewOnly&&<button role="menuitem" onClick={()=>{setMenuOpen(false);fileMenu.current('open')}}>
+    <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Z"/></svg>
+    <span>Import</span>
+   </button>}
+   <button role="menuitem" onClick={()=>{setMenuOpen(false);fileMenu.current('export')}}>
+    <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5q0 2 2 2h12q2 0 2-2v-5"/></svg>
+    <span>Export</span>
+   </button>
+   <button role="menuitem" onClick={()=>{setMenuOpen(false);fileMenu.current('live')}}>
+    <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+    <span>Share{session&&!liveState.ended?(liveState.peers>1?' · '+liveState.peers+' online':' · Live'):''}</span>
+   </button>
+   {!isViewOnly&&<button role="menuitem" aria-pressed={show} onClick={()=>{setMenuOpen(false);toggle(!show)}}>
+    <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.5 19h11a4.5 4.5 0 0 0 .9-8.9A6 6 0 0 0 6.8 8.3 4 4 0 0 0 6.5 19Z"/></svg>
+    <span>Cloud icons</span>
+   </button>}
+   <hr/>
+   <button role="menuitem" onClick={()=>{setMenuOpen(false);localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>
+    <span className="ccThemeIcon" aria-hidden="true">{dark?'☀':'☾'}</span>
+    <span>{dark?'Day mode':'Night mode'}</span>
+   </button>
+  </div>}
+ </div></header>
  <div className={'ccStage'+(placement?' placing':'')} ref={stage}
   onPointerMoveCapture={e=>{
    if(!placement||!stage.current)return
