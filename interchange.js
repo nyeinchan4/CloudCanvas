@@ -190,13 +190,33 @@ export function fromCells(cells,lookup){
  return {parts,files,simplified}
 }
 
+export function diagramBounds(parts){
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity
+ for(const e of parts){
+  const x=Number.isFinite(e.x)?e.x:0,y=Number.isFinite(e.y)?e.y:0
+  if(e.points?.length){
+   for(const [px,py] of e.points){
+    minX=Math.min(minX,x+px);maxX=Math.max(maxX,x+px)
+    minY=Math.min(minY,y+py);maxY=Math.max(maxY,y+py)
+   }
+  }else{
+   const w=Number.isFinite(e.width)?e.width:(e.type==='text'?Math.max(40,String(e.text||'').length*(e.fontSize||16)*0.55):100)
+   const h=Number.isFinite(e.height)?e.height:(e.type==='text'?Math.max(20,String(e.text||'').split('\n').length*(e.fontSize||16)*1.25):50)
+   minX=Math.min(minX,x);maxX=Math.max(maxX,x+w)
+   minY=Math.min(minY,y);maxY=Math.max(maxY,y+h)
+  }
+ }
+ if(!Number.isFinite(minX))return {minX:0,minY:0,maxX:200,maxY:120,width:200,height:120}
+ return {minX,minY,maxX,maxY,width:Math.max(40,maxX-minX),height:Math.max(40,maxY-minY)}
+}
+
 // The skeleton converter cannot bind arrows to images. Resolve the actual
 // imported elements first, then connect both sides using native scene bindings.
-export function convertDiagram(parts,convert,dx=0){
+export function convertDiagram(parts,convert,dx=0,dy=0){
  const links=new Map()
  const skeleton=parts.map(({start,end,...e})=>{
   if(e.type==='arrow')links.set(e.id,{start,end})
-  return {...e,x:e.x+dx}
+  return {...e,x:e.x+dx,y:e.y+dy}
  })
  const elements=convert(skeleton,{regenerateIds:false})
  const byId=new Map(elements.map(e=>[e.id,e]))

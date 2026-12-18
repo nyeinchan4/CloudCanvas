@@ -48,7 +48,24 @@ test('encrypted session handles stale revisions, unchanged polls and end',async 
  await assert.rejects(()=>a.read(),/ended/)
 })
 
-import {convertDiagram} from './interchange.js'
+import {convertDiagram,diagramBounds} from './interchange.js'
+test('diagramBounds computes bounding box and convertDiagram offsets both x and y',()=>{
+ const parts=[
+  {id:'vpc',type:'rectangle',x:100,y:200,width:300,height:180},
+  {id:'ec2',type:'image',x:140,y:240,width:72,height:72},
+  {id:'flow',type:'arrow',x:212,y:276,points:[[0,0],[220,-40]],start:{id:'ec2'}}
+ ]
+ const b=diagramBounds(parts)
+ assert.deepEqual(b,{minX:100,minY:200,maxX:432,maxY:380,width:332,height:180})
+ const placed=convertDiagram(parts,input=>input,50,-30)
+ assert.equal(placed[0].x,150)
+ assert.equal(placed[0].y,170)
+ assert.equal(placed[1].x,190)
+ assert.equal(placed[1].y,210)
+ assert.equal(placed[2].x,262)
+ assert.equal(placed[2].y,246)
+ assert.equal(placed[2].startBinding.elementId,'ec2')
+})
 test('arrows attach to images after conversion without losing labels or other arrows',()=>{
  const parts=[{id:'service',type:'image',x:50},{id:'server',type:'rectangle',x:250,boundElements:[{type:'text',id:'name'}]},
   {id:'forward',startArrowhead:null,points:[[0,0],[140,0]],type:'arrow',x:70,start:{id:'service'},end:{id:'server'}},
