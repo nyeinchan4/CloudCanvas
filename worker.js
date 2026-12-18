@@ -1,5 +1,6 @@
 import {routeAI} from "./mcp.js"
 export {BoardQueue} from "./mcp.js"
+export {LiveRoom} from "./liveRoom.js"
 import app from './dist/server/index.js'
 const pages=[
  ['/privacy','/privacy.html'],
@@ -11,6 +12,16 @@ export default {
   const url=new URL(request.url)
   if(url.pathname.startsWith("/api/ai")||url.pathname.startsWith("/mcp/"))return routeAI(request,env,url)
   if(url.pathname.startsWith('/api/rooms/')){
+   const wsMatch=url.pathname.match(/^\/api\/rooms\/([a-f0-9]{64})\/ws$/)
+   if(wsMatch){
+    if(request.headers.get('Origin')!==url.origin)return new Response(null,{status:403})
+    if(!env.LIVE_ROOMS)return new Response(null,{status:503})
+    const stub=env.LIVE_ROOMS.get(env.LIVE_ROOMS.idFromName(wsMatch[1]))
+    const wsUrl=new URL(request.url)
+    wsUrl.pathname='/ws'
+    wsUrl.searchParams.set('id',wsMatch[1])
+    return stub.fetch(new Request(wsUrl,request))
+   }
    if(request.method==='PUT' && request.headers.get('X-Version')==='new'){
     const key=request.headers.get('CF-Connecting-IP')||'local'
     if(!(await env.ROOM_CREATION.limit({key})).success)

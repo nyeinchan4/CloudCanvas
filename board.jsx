@@ -5,7 +5,7 @@ import {Collections} from './Collections.jsx'
 import {firstCatalog,boardKeys} from './collections.js'
 import {Controls,BoardMenu,readDrawioQueue,materializeEntries} from './controls.jsx'
 import {convertDiagram} from './interchange.js'
-import {room} from './live.js'
+import {room,parseShareHash} from './live.js'
 import {awsGroups,groupParts} from './awsGroups.js'
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -111,9 +111,9 @@ function Workspace({initial}){
 function Board({data,failed,session,catalog,change}){
  const [mode,setMode]=useState(data.mode||'Personal'),[font,setFont]=useState(data.font||'Inter')
  const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false)
- const [status,notice]=useState(session?'Live · Synced':failed?'Storage unavailable':'Saved locally')
+ const [status,notice]=useState(session?(session.role==='view'?'View-only · Live':'Live · Synced'):failed?'Storage unavailable':'Saved locally')
  const [placement,setPlacement]=useState(null),[cursor,setCursor]=useState(null)
- const fileMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false)
+ const fileMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null)
  const pref=useRef({mode,font})
  const bind=useRef(editor=>api.current=editor),changed=useRef((...args)=>save(...args))
  const initial=useRef({elements:data.elements||[],files:data.files||{},libraryItems:data.library||[],appState:{...data.appState,...defaults(mode,font)}})
@@ -253,7 +253,8 @@ function Board({data,failed,session,catalog,change}){
   }
  }
  function save(elements,state,files){
-  if(failed||session)return
+  if(session){liveHooks.current?.onChange?.(elements,files);return}
+  if(failed)return
   const {scrollX,scrollY,zoom,viewBackgroundColor,gridSize,gridModeEnabled,name}=state
   const signature=JSON.stringify([getSceneVersion(elements),elements.length,scrollX,scrollY,zoom.value,viewBackgroundColor,gridSize,gridModeEnabled,name,pref.current,Object.keys(files)])
   if(stamp.current===signature)return
@@ -261,7 +262,7 @@ function Board({data,failed,session,catalog,change}){
   const live=elements.filter(e=>!e.isDeleted)
   const used=Object.fromEntries(live.filter(e=>e.fileId&&files[e.fileId]).map(e=>[e.fileId,files[e.fileId]]))
   pending.current={...pref.current,elements:live,files:used,appState:{scrollX,scrollY,zoom,viewBackgroundColor,gridSize,gridModeEnabled,name}}
-  revision.current++;notice('Saving…');clearTimeout(timer.current);timer.current=setTimeout(flush,280)
+  revision.current++;notice('Saved locally');clearTimeout(timer.current);timer.current=setTimeout(flush,280)
  }
  function style(next,f,applyToExisting=false){
   const editor=api.current
@@ -297,21 +298,22 @@ function Board({data,failed,session,catalog,change}){
  const activeBoard=catalog?.folders.flatMap(f=>f.boards).find(b=>b.id===catalog.active)
  const activeItem=placement?.items[placement.index]
  const zoom=api.current?.getAppState().zoom?.value||1
+ const isViewOnly=session?.role==='view'
  return <><header className="ccHeader"><a href="./" aria-label="CloudCanvas home" onClick={flush}><img src="cloud.svg" alt=""/><b>CloudCanvas</b></a><strong>Canvas Whiteboard</strong>
  {catalog&&<Collections catalog={catalog} change={async next=>{
   if(!await flush())throw Error('Could not save this board. Export a copy before switching.')
   await change(next)
  }}/>}
  <small role="status">{status}</small>
- <div className="ccGroup" title="Applies to selected objects and new drawings">{['Personal','Professional'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>style(m,font)}>{m}</button>)}</div>
- {mode==='Professional'&&<select aria-label="Professional font" value={font} onChange={e=>style(mode,e.target.value)}>{Object.keys(presets).map(f=><option key={f}>{f}</option>)}</select>}
+ {!isViewOnly&&<div className="ccGroup" title="Applies to selected objects and new drawings">{['Personal','Professional'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>style(m,font)}>{m}</button>)}</div>}
+ {!isViewOnly&&mode==='Professional'&&<select aria-label="Professional font" value={font} onChange={e=>style(mode,e.target.value)}>{Object.keys(presets).map(f=><option key={f}>{f}</option>)}</select>}
  {catalog&&<DriveSync catalog={catalog} change={change} backup={async()=>{
   if(!await flush())throw Error('Could not save the current board. Check available browser storage.')
   return buildBackup(await storage,catalog)
  }}/>}
  {catalog&&<BoardAI board={activeBoard} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup}/>}
- <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams}/>
- <button className="ccPrimary" onClick={()=>toggle(!show)} aria-expanded={show}>Cloud icons</button>
+ <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams} liveHooks={liveHooks}/>
+ {!isViewOnly&&<button className="ccPrimary" onClick={()=>toggle(!show)} aria-expanded={show}>Cloud icons</button>}
  <button title="Switch theme" aria-label="Switch theme" onClick={()=>{localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>{dark?'☀':'☾'}</button></header>
  <div className={'ccStage'+(placement?' placing':'')} ref={stage}
   onPointerMoveCapture={e=>{
@@ -328,14 +330,16 @@ function Board({data,failed,session,catalog,change}){
    placeCurrentAt(e.clientX,e.clientY)
   }}
   onDragOverCapture={e=>{
+   if(isViewOnly)return
    if(drag.current||e.dataTransfer?.types?.includes('Files')){e.preventDefault();if(drag.current)e.stopPropagation()}
   }}
   onDropCapture={e=>{
+   if(isViewOnly)return
    if(drag.current){e.preventDefault();e.stopPropagation();insert(drag.current,e);drag.current=null;return}
    const dropped=Array.from(e.dataTransfer?.files||[]).filter(f=>/\.(drawio|xml)$/i.test(f.name))
    if(dropped.length){e.preventDefault();e.stopPropagation();handleDroppedDrawio(dropped,e.clientX,e.clientY)}
   }}>
- <Excalidraw excalidrawAPI={bind.current} initialData={initial.current} theme={dark?'dark':'light'} onChange={changed.current} onLibraryChange={items=>store('library',items).catch(()=>notice('Library save failed'))} UIOptions={{canvasActions:{toggleTheme:false,export:false,saveToActiveFile:false,saveAsImage:false,loadScene:false}}}><BoardMenu/></Excalidraw>
+ <Excalidraw excalidrawAPI={bind.current} initialData={initial.current} theme={dark?'dark':'light'} isCollaborating={Boolean(session)} viewModeEnabled={isViewOnly} onPointerUpdate={payload=>liveHooks.current?.onPointer?.(payload)} onChange={changed.current} onLibraryChange={items=>store('library',items).catch(()=>notice('Library save failed'))} UIOptions={{canvasActions:{toggleTheme:false,export:false,saveToActiveFile:false,saveAsImage:false,loadScene:false}}}><BoardMenu/></Excalidraw>
  {activeItem&&<div className="ccPlaceBar" role="status">
   <span>Placing {placement.index+1}/{placement.items.length}: <b>{activeItem.label}</b> — Click on the board</span>
   <button type="button" className="ccPrimary" onClick={()=>autoPlaceDiagrams(placement.items.slice(placement.index))}>{placement.items.length-placement.index>1?'Auto-place remaining':'Auto-place'}</button>
@@ -348,13 +352,13 @@ function Board({data,failed,session,catalog,change}){
  {show&&<Picker close={()=>toggle(false)} insert={insert} drag={drag}/>}</div></>
 }
 const root=createRoot(document.getElementById('root'))
-const token=location.hash.match(/^#live=(.*)$/)?.[1]
-if(token){
+const shared=parseShareHash(location.hash)
+if(shared){
  async function join(){
-  const client=await room(token),scene=await client.read()
-  const created=sessionStorage.getItem('new-room')===token
+  const client=await room(shared.token,{mode:shared.mode}),scene=await client.read()
+  const created=sessionStorage.getItem('new-room')===shared.token
   sessionStorage.removeItem('new-room')
-  root.render(<Board data={{...scene,appState:{scrollToContent:true}}} session={{...scene,client,created}}/>)
+  root.render(<Board data={{...scene,appState:{scrollToContent:true}}} session={{...scene,client,created,role:shared.mode}}/>)
  }
  join().catch(e=>root.render(<div style={{margin:'10%'}}><p>Could not join the session. {e.message}</p><a href="whiteboard.html">Open local board</a></div>))
 }else store('collections').then(catalog=>readBoard(catalog||firstCatalog())).then(initial=>root.render(<Workspace initial={initial}/>)).catch(()=>root.render(<Board data={{}} failed/>))

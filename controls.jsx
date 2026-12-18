@@ -1,7 +1,26 @@
 import React,{useEffect,useState,useRef} from 'react'
 import {MainMenu,loadFromBlob,newElementWith,reconcileElements,restoreElements,serializeAsJSON,CaptureUpdateAction} from '@excalidraw/excalidraw'
-import {room,secret,fingerprint,snapshot} from './live.js'
+import {room,createRoomCredentials,saveOwnerSecret,formatExpiry,fingerprint,snapshot} from './live.js'
 import {readPages,diagramBounds} from './interchange.js'
+
+const TTL_OPTIONS=[
+ {label:'24 hours',seconds:86400},
+ {label:'7 days',seconds:604800},
+ {label:'30 days',seconds:2592000}
+]
+const CURSOR_PALETTE=[
+ {background:'#ff8100',stroke:'#c95000'},
+ {background:'#2b8a3e',stroke:'#1b6e2d'},
+ {background:'#1971c2',stroke:'#115494'},
+ {background:'#9c36b5',stroke:'#722287'},
+ {background:'#e03131',stroke:'#a61e1e'},
+ {background:'#0b7285',stroke:'#084f5c'}
+]
+const peerColor=id=>{
+ let n=0
+ for(let i=0;i<id.length;i++)n=(n*31+id.charCodeAt(i))>>>0
+ return CURSOR_PALETTE[n%CURSOR_PALETTE.length]
+}
 
 export function BoardMenu(){
  const Items=MainMenu.DefaultItems
@@ -43,10 +62,17 @@ export async function materializeEntries(entries){
  return items
 }
 
-export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcons,boardName,onPlaceDiagrams,onAutoPlaceDiagrams}){
+export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcons,boardName,onPlaceDiagrams,onAutoPlaceDiagrams,liveHooks}){
  const [panel,open]=useState(session?.created?'live':''),[message,tell]=useState(''),[entries,setEntries]=useState([]),[busy,wait]=useState(false)
- const input=useRef()
- const exportRef=useRef()
+ const [ttl,setTtl]=useState(86400),[peers,setPeers]=useState(1),[expiresAt,setExpiresAt]=useState(session?.expiresAt||session?.client?.expiresAt||null)
+ const [displayName,setDisplayName]=useState(()=>{
+  try{return localStorage.getItem('cc-collab-name')||''}catch{return ''}
+ })
+ const input=useRef(),exportRef=useRef(),nameRef=useRef(displayName)
+ nameRef.current=displayName
+ const isViewOnly=session?.role==='view'
+ const canEnd=Boolean(session&&(session.client.isOwner||!session.client.editToken?.includes('.')))
+
  function exportExcalidraw(){
   const editor=api.current
   if(!editor)return
@@ -67,7 +93,7 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
   function shortcut(e){
    if(!(e.metaKey||e.ctrlKey)||e.altKey||document.querySelector('dialog[open]')||api.current?.getAppState().openDialog)return
    const key=e.key.toLowerCase()
-   if((key==='o'&&!e.shiftKey)||(key==='s'&&!e.shiftKey)||(key==='e'&&e.shiftKey)){
+   if((key==='o'&&!e.shiftKey&&!isViewOnly)||(key==='s'&&!e.shiftKey)||(key==='e'&&e.shiftKey)){
     e.preventDefault();e.stopImmediatePropagation()
     api.current?.updateScene({appState:{openMenu:null}})
     if(key==='o')show('open')
@@ -76,7 +102,7 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
   }
   window.addEventListener('keydown',shortcut,true)
   return()=>window.removeEventListener('keydown',shortcut,true)
- },[])
+ },[isViewOnly])
  const [ended,end]=useState(false),dialog=useRef()
  useEffect(()=>{
   if(panel){dialog.current.showModal();closeIcons()}
@@ -84,39 +110,184 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
  },[panel])
  useEffect(()=>{
   if(!session||ended)return
-  let tag=session.version,known=fingerprint(session.elements),stop=false,timer
-  async function sync(){
+  let tag=session.version,known=fingerprint(session.elements),stop=false,saveTimer=null,pollTimer=null,writing=false,dirty=false,lastPointer=0
+  const sentVersions=new Map((session.elements||[]).map(e=>[e.id,e.version+':'+e.versionNonce]))
+  const collaborators=new Map()
+  const roleLabel=isViewOnly?'View-only':'Live'
+  const updateStatus=count=>notice(roleLabel+' · '+(count>1?count+' online':'Synced'))
+
+  function syncCollaborators(){
    const editor=api.current
+   if(editor)editor.updateScene({collaborators:new Map(collaborators),captureUpdate:CaptureUpdateAction.NEVER})
+  }
+  function applyRemote(remoteElements,remoteFiles){
+   const editor=api.current
+   if(!editor)return
+   if(remoteFiles){
+    const existingFiles=editor.getFiles()
+    const fresh=Object.values(remoteFiles).filter(f=>f&&!existingFiles[f.id])
+    if(fresh.length)editor.addFiles(fresh)
+   }
+   const remote=restoreElements(remoteElements,null)
+   const merged=reconcileElements(editor.getSceneElementsIncludingDeleted(),remote,editor.getAppState())
+   for(const e of merged)sentVersions.set(e.id,e.version+':'+e.versionNonce)
+   known=fingerprint(merged)
+   editor.updateScene({elements:merged,captureUpdate:CaptureUpdateAction.NEVER})
+  }
+  async function pullFull(){
+   if(stop)return
    try{
-    if(!editor||editor.getAppState().isLoading)return
-    const elements=editor.getSceneElementsIncludingDeleted()
-    const sig=fingerprint(elements)
-    if(sig!==known){
-     notice('Syncing…')
-     const next=await session.client.write(snapshot(elements,editor.getFiles()),tag)
-     if(stop)return
-     if(next){tag=next;known=sig;notice('Live · Synced');return}
-    }
     const incoming=await session.client.read(tag)
-    if(stop)return
-    if(incoming){
-     const remote=restoreElements(incoming.elements,null)
-     const merged=reconcileElements(editor.getSceneElementsIncludingDeleted(),remote,editor.getAppState())
-     editor.addFiles(Object.values(incoming.files).filter(f=>!editor.getFiles()[f.id]))
-     editor.updateScene({elements:merged,captureUpdate:CaptureUpdateAction.NEVER})
-     known=fingerprint(remote);tag=incoming.version
-    }
-    notice('Live · Synced')
+    if(stop||!incoming)return
+    if(incoming.expiresAt)setExpiresAt(incoming.expiresAt)
+    applyRemote(incoming.elements,incoming.files)
+    tag=incoming.version
    }catch(e){
     if(e.message.includes('ended')){end(true);notice('Session ended · Export a copy');return}
-    notice(e.message.includes('8 MB')?'Too large · Export a copy':'Offline · Retrying…')
-   }finally{if(!stop)timer=setTimeout(sync,document.hidden?4000:900)}
+    notice('Offline · Retrying…')
+   }
   }
-  timer=setTimeout(sync,900)
-  const guard=e=>{if(!ended&&api.current&&fingerprint(api.current.getSceneElementsIncludingDeleted())!==known){e.preventDefault();e.returnValue=true}}
+  async function flushCheckpoint(){
+   if(stop||isViewOnly||writing)return
+   const editor=api.current
+   if(!editor||editor.getAppState().isLoading)return
+   const elements=editor.getSceneElementsIncludingDeleted()
+   const sig=fingerprint(elements)
+   if(sig===known){dirty=false;return}
+   writing=true;dirty=false
+   try{
+    const next=await session.client.write(snapshot(elements,editor.getFiles()),tag)
+    if(stop)return
+    if(next){
+     tag=next;known=sig
+     if(session.client.expiresAt)setExpiresAt(session.client.expiresAt)
+    }else{
+     await pullFull()
+     if(!stop){
+      const latest=editor.getSceneElementsIncludingDeleted()
+      const retry=await session.client.write(snapshot(latest,editor.getFiles()),tag)
+      if(retry){tag=retry;known=fingerprint(latest)}
+     }
+    }
+   }catch(e){
+    if(e.message.includes('ended')){end(true);notice('Session ended · Export a copy');return}
+    notice(e.message.includes('8 MB')?'Too large · Export a copy':e.message.includes('Rate limit')?e.message:'Offline · Retrying…')
+   }finally{
+    writing=false
+    if(dirty&&!stop){clearTimeout(saveTimer);saveTimer=setTimeout(flushCheckpoint,650)}
+   }
+  }
+
+  let onlineCount=1
+  const ws=session.client.connect({
+   onStatus(state){
+    if(stop)return
+    if(state==='connected'){
+     clearInterval(pollTimer);pollTimer=null
+     pullFull()
+     updateStatus(onlineCount)
+    }else{
+     notice('Reconnecting…')
+     if(!pollTimer)pollTimer=setInterval(()=>pullFull(),4000)
+    }
+   },
+   onWelcome(msg){
+    if(stop)return
+    onlineCount=msg.peers||1
+    setPeers(onlineCount)
+    if(msg.expiresAt)setExpiresAt(msg.expiresAt)
+    updateStatus(onlineCount)
+   },
+   onPresence(count){
+    if(stop)return
+    onlineCount=count||1
+    setPeers(onlineCount)
+    updateStatus(onlineCount)
+   },
+   onLeave(peerId,count){
+    if(stop)return
+    onlineCount=Math.max(1,count||1)
+    setPeers(onlineCount)
+    if(collaborators.delete(peerId))syncCollaborators()
+    updateStatus(onlineCount)
+   },
+   onEnded(){
+    if(stop)return
+    collaborators.clear();syncCollaborators()
+    end(true);notice('Session ended · Export a copy')
+   },
+   onSync(version){
+    if(stop||!version||version===tag)return
+    pullFull()
+   },
+   onCursor(peerId,payload){
+    if(stop||!payload?.pointer)return
+    collaborators.set(peerId,{
+     pointer:payload.pointer,
+     button:payload.button||'up',
+     username:payload.username||'Guest',
+     color:peerColor(peerId),
+     selectedElementIds:payload.selectedElementIds||{}
+    })
+    syncCollaborators()
+   },
+   onScene(_peerId,payload){
+    if(stop||!payload?.elements?.length)return
+    applyRemote(payload.elements,payload.files)
+   }
+  })
+
+  if(liveHooks){
+   liveHooks.current={
+    onChange(elements,files){
+     if(stop||isViewOnly)return
+     const changed=[]
+     const attachedFiles={}
+     for(const e of elements){
+      const stamp=e.version+':'+e.versionNonce
+      if(sentVersions.get(e.id)!==stamp){
+       sentVersions.set(e.id,stamp)
+       changed.push(e)
+       if(!e.isDeleted&&e.fileId&&files[e.fileId])attachedFiles[e.fileId]=files[e.fileId]
+      }
+     }
+     if(!changed.length)return
+     ws.sendScene({elements:changed,files:attachedFiles},tag)
+     dirty=true
+     clearTimeout(saveTimer)
+     saveTimer=setTimeout(flushCheckpoint,650)
+    },
+    onPointer(payload){
+     if(stop||!ws.connected)return
+     const now=Date.now()
+     if(now-lastPointer<55)return
+     lastPointer=now
+     const editor=api.current
+     ws.sendCursor({
+      pointer:payload.pointer,
+      button:payload.button,
+      username:nameRef.current.trim()||(session.client.isOwner?'Host':isViewOnly?'Viewer':'Editor'),
+      selectedElementIds:editor?.getAppState().selectedElementIds||{}
+     })
+    }
+   }
+  }
+
+  const guard=e=>{
+   if(!ended&&!isViewOnly&&api.current&&fingerprint(api.current.getSceneElementsIncludingDeleted())!==known){
+    e.preventDefault();e.returnValue=true
+   }
+  }
   window.addEventListener('beforeunload',guard)
-  return()=>{stop=true;clearTimeout(timer);window.removeEventListener('beforeunload',guard)}
- },[ended])
+  return()=>{
+   stop=true
+   if(liveHooks)liveHooks.current=null
+   clearTimeout(saveTimer);clearInterval(pollTimer)
+   ws.close()
+   window.removeEventListener('beforeunload',guard)
+  }
+ },[ended,session,isViewOnly])
+
  function show(which){tell('');setEntries([]);open(which)}
  async function run(fn){
   wait(true);tell('')
@@ -166,19 +337,27 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
   else onPlaceDiagrams(items)
  }
  async function start(){
-  const editor=api.current,token=secret(),client=await room(token)
+  const editor=api.current,creds=createRoomCredentials()
+  const client=await room(creds.editToken,{ownerSecret:creds.ownerSecret})
   await flush()
-  const version=await client.write(snapshot(editor.getSceneElements(),editor.getFiles()))
+  const version=await client.write(snapshot(editor.getSceneElements(),editor.getFiles()),'new',{ttl})
   if(!version)throw Error('Please retry creating the room')
-  sessionStorage.setItem('new-room',token)
-  history.replaceState(null,'',location.pathname+'#live='+token)
+  saveOwnerSecret(client.id,creds.ownerSecret)
+  sessionStorage.setItem('new-room',creds.editToken)
+  history.replaceState(null,'',location.pathname+'#live='+creds.editToken)
   location.reload()
  }
  const selectedCount=entries.filter(e=>e.selected).length
+ const baseUrl=typeof location!=='undefined'?location.origin+location.pathname:''
+ const editLink=session?.client.editToken?baseUrl+'#live='+session.client.editToken:''
+ const viewLink=session?.client.viewToken?baseUrl+'#view='+session.client.viewToken:''
+ const roleBadge=session?(session.client.isOwner?'Host':isViewOnly?'View-only':'Editor'):''
+ const expiryText=formatExpiry(expiresAt)
+
  return <>
- <button className="ccOutline" onClick={()=>show('open')} title="Import one or more draw.io / XML files or open an Excalidraw file">Import</button>
+ {!isViewOnly&&<button className="ccOutline" onClick={()=>show('open')} title="Import one or more draw.io / XML files or open an Excalidraw file">Import</button>}
  <button className="ccOutline" onClick={exportExcalidraw} title="Export this board as an .excalidraw file">Export</button>
- <button className="ccOutline" onClick={()=>show('live')}>{session&&!ended?'● ':''}Share</button>
+ <button className="ccOutline" onClick={()=>show('live')}>{session&&!ended?('● '+(peers>1?peers+' · ':'')):''}Share</button>
  <dialog ref={dialog} className="ccDialog" aria-labelledby="ccDialogTitle" onClose={()=>open('')} onCancel={e=>{if(busy)e.preventDefault()}} onKeyDown={e=>e.stopPropagation()}>
  <div className="ccRow"><b id="ccDialogTitle">{panel==='open'?'Import diagrams':'Share'}</b><button disabled={busy} aria-label="Close" onClick={()=>open('')}>✕</button></div>
  {panel==='open'?<>
@@ -199,14 +378,39 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
   </div>
  </div>}
  </>:session?<>
- <p>{ended?'This session has ended. Export your drawing before leaving.':'Anyone with CloudCanvas access and this link can edit or end the session. Export a copy before ending it.'}</p>
- {!ended&&<><input readOnly aria-label="Session link" value={location.href} onFocus={e=>e.target.select()}/>
- <button className="ccPrimary" onClick={()=>run(async()=>{await navigator.clipboard.writeText(location.href);tell('Link copied')})}>Copy link</button>
- <button disabled={busy} onClick={()=>run(async()=>{if(confirm('Delete this shared session for everyone?')){await session.client.end();end(true);notice('Session ended · Export a copy')}})}>End for everyone</button></>}
+ <div className="ccShareMeta">
+  <span className="ccBadge">{roleBadge}</span>
+  {!ended&&<span className="ccBadge">{peers} online</span>}
+  {!ended&&expiryText&&<span className="ccBadge">Expires in {expiryText}</span>}
+ </div>
+ <p>{ended?'This session has ended. Export your drawing before leaving.':isViewOnly?'You have view-only access to this live session.':'End-to-end encrypted live session. Share the view-only link for read-only review or the edit link for collaboration.'}</p>
+ {!ended&&<>
+ <label className="ccField">Display name
+  <input type="text" maxLength={32} placeholder={session.client.isOwner?'Host':isViewOnly?'Viewer':'Editor'} value={displayName} onChange={e=>{setDisplayName(e.target.value);try{localStorage.setItem('cc-collab-name',e.target.value)}catch{}}}/>
+ </label>
+ {!isViewOnly&&editLink&&<div className="ccLinkRow">
+  <label className="ccField">Edit link (can view &amp; edit, cannot end session)
+   <input readOnly aria-label="Edit link" value={editLink} onFocus={e=>e.target.select()}/>
+  </label>
+  <button className="ccPrimary" onClick={()=>run(async()=>{await navigator.clipboard.writeText(editLink);tell('Edit link copied')})}>Copy edit link</button>
+ </div>}
+ {viewLink&&<div className="ccLinkRow">
+  <label className="ccField">View-only link (read-only)
+   <input readOnly aria-label="View-only link" value={viewLink} onFocus={e=>e.target.select()}/>
+  </label>
+  <button onClick={()=>run(async()=>{await navigator.clipboard.writeText(viewLink);tell('View-only link copied')})}>Copy view link</button>
+ </div>}
+ {canEnd&&<button className="ccDangerBtn" disabled={busy} onClick={()=>run(async()=>{if(confirm('End this shared session for everyone?')){await session.client.end();end(true);notice('Session ended · Export a copy')}})}>End for everyone</button>}
+ </>}
  <hr/><button onClick={()=>location.replace(location.pathname+'?local='+Date.now())}>Return to local board</button>
  </>:<>
- <p>Start a shared copy of this board. Anyone with CloudCanvas access and the link can edit it. Your local drawing stays separate.</p>
- <p>The encrypted copy stays online until you end the session. Limit of 8 MB after compression.</p>
+ <p>Start an end-to-end encrypted live session. You get separate <strong>Edit</strong> and <strong>View-only</strong> links, and only you (the host) can end the session.</p>
+ <label className="ccField">Session expires after
+  <select value={ttl} onChange={e=>setTtl(Number(e.target.value))}>
+   {TTL_OPTIONS.map(o=><option key={o.seconds} value={o.seconds}>{o.label}</option>)}
+  </select>
+ </label>
+ <p className="ccHint">Encrypted data is automatically deleted when the session expires. Limit of 8 MB compressed.</p>
  <button className="ccPrimary" disabled={busy} onClick={()=>run(start)}>Start live session</button>
  </>}
  {message&&<p role="status">{message}</p>}

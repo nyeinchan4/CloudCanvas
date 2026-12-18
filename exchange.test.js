@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {deflateRawSync} from 'node:zlib'
 import {execFileSync} from 'node:child_process'
 import {toDrawio,inflatePage,fromCells} from './interchange.js'
-import {secret,room,snapshot} from './live.js'
+import {secret,room,snapshot,createRoomCredentials,parseShareHash} from './live.js'
 import worker from './dist/server/index.js'
 test('draw.io compression supports unicode and percent signs',async()=>{
  const xml='<mxGraphModel><root>25% မြန်မာ</root></mxGraphModel>'
@@ -91,4 +91,58 @@ test('a room path alone does not grant read, update or delete access',async()=>{
   const request=new Request('https://example.org/api/rooms/'+'a'.repeat(64),{method,headers:{'X-Room-Key':key,Origin:'https://example.org'}})
   assert.equal((await worker.fetch(request,{})).status,403)
  }
+})
+
+test('3-tier room roles enforce view-only, editor, and host-only delete plus E2EE frames and TTL expiry',async t=>{
+ let current=null,seq=0
+ const ROOMS={
+  async put(k,body,{onlyIf,customMetadata}){
+   if(onlyIf.etagMatches&&onlyIf.etagMatches!==current?.etag)return null
+   if(onlyIf.etagDoesNotMatch==='*'&&current)return null
+   current={etag:String(++seq),body:await new Response(body).arrayBuffer(),customMetadata}
+   return current
+  },
+  async head(){return current?{etag:current.etag,customMetadata:current.customMetadata}:null},
+  async get(k,options){return current&&options?.onlyIf?.etagDoesNotMatch===current.etag?{etag:current.etag,customMetadata:current.customMetadata}:current},
+  async delete(){current=null}
+ }
+ t.mock.method(globalThis,'fetch',(path,opts)=>worker.fetch(new Request('https://example.org'+path,{...opts,headers:{...opts.headers,Origin:'https://example.org','Content-Length':String(opts.body?.size||0)}}),{ROOMS}))
+ const creds=createRoomCredentials()
+ assert.equal(parseShareHash('#live='+creds.editToken).mode,'edit')
+ assert.equal(parseShareHash('#view='+creds.viewToken).mode,'view')
+ assert.equal(parseShareHash('#live='+creds.encKey).legacy,true)
+
+ const host=await room(creds.editToken,{ownerSecret:creds.ownerSecret})
+ const editor=await room(creds.editToken)
+ const viewer=await room(creds.viewToken,{mode:'view'})
+
+ const tag=await host.write({elements:[{id:'a'}],files:{}},'new',{ttl:3600})
+ assert.ok(tag)
+ assert.ok(host.expiresAt>Date.now()+3500*1000)
+
+ // E2EE WebSocket frame round-trip between host and viewer
+ const enc=await host.encryptJson({pointer:{x:10,y:20},username:'Host'})
+ assert.deepEqual(await viewer.decryptJson(enc),{pointer:{x:10,y:20},username:'Host'})
+
+ // View-only can read, cannot write, cannot end
+ assert.equal((await viewer.read()).elements[0].id,'a')
+ await assert.rejects(()=>viewer.write({elements:[],files:{}},tag),/Permission denied/)
+ await assert.rejects(()=>viewer.end(),/host/)
+
+ // Editor can write, cannot end
+ const tag2=await editor.write({elements:[{id:'b'}],files:{}},tag)
+ assert.ok(tag2)
+ assert.equal((await viewer.read()).elements[0].id,'b')
+ await assert.rejects(()=>editor.end(),/host/)
+
+ // Expired room returns 404 and deletes itself
+ current.customMetadata={...current.customMetadata,expiresAt:String(Date.now()-1000)}
+ await assert.rejects(()=>viewer.read(),/ended/)
+ assert.equal(current,null)
+
+ // Recreate and confirm host can end the room
+ const tag3=await host.write({elements:[{id:'c'}],files:{}},'new',{ttl:86400})
+ assert.ok(tag3)
+ await host.end()
+ assert.equal(current,null)
 })
