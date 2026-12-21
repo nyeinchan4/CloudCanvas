@@ -4,7 +4,7 @@ import {buildBackup} from './backup.js'
 import {Collections} from './Collections.jsx'
 import {firstCatalog,boardKeys} from './collections.js'
 import {Controls,BoardMenu,readDrawioQueue,materializeEntries} from './controls.jsx'
-import {convertDiagram} from './interchange.js'
+import {convertDiagram,extractDrawioXml} from './interchange.js'
 import {room,parseShareHash} from './live.js'
 import {awsGroups,groupParts} from './awsGroups.js'
 import React,{useEffect,useRef,useState} from 'react'
@@ -110,10 +110,10 @@ function Workspace({initial}){
 }
 function Board({data,failed,session,catalog,change}){
  const [mode,setMode]=useState(data.mode||'Personal'),[font,setFont]=useState(data.font||'Inter')
- const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false),[menuOpen,setMenuOpen]=useState(false),[liveState,setLiveState]=useState({peers:1,ended:false})
+ const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false),[menuOpen,setMenuOpen]=useState(false),[liveState,setLiveState]=useState({peers:1,ended:false}),[aiActive,setAiActive]=useState(false)
  const [status,notice]=useState(session?(session.role==='view'?'View-only · Live':'Live · Synced'):failed?'Storage unavailable':'Saved locally')
  const [placement,setPlacement]=useState(null),[cursor,setCursor]=useState(null)
- const fileMenu=useRef(),driveMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null),menuWrap=useRef()
+ const fileMenu=useRef(),driveMenu=useRef(),aiMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null),menuWrap=useRef()
  const pref=useRef({mode,font})
  const bind=useRef(editor=>api.current=editor),changed=useRef((...args)=>save(...args))
  const initial=useRef({elements:data.elements||[],files:data.files||{},libraryItems:data.library||[],appState:{...data.appState,...defaults(mode,font)}})
@@ -242,6 +242,47 @@ function Board({data,failed,session,catalog,change}){
    notice('Click on the whiteboard to place '+placement.items[nextIndex].label)
   }
  }
+ async function handlePastedDrawio(files){
+  try{
+   notice('Loading pasted diagram…')
+   const lookup=await iconLookup().catch(()=>null)
+   const {entries}=await readDrawioQueue(files,lookup)
+   const items=await materializeEntries(entries)
+   if(items.length===1&&api.current){
+    const editor=api.current
+    const hadLive=editor.getSceneElements().some(e=>!e.isDeleted)
+    const r=stage.current?.getBoundingClientRect()
+    const center=r?viewportCoordsToSceneCoords({clientX:r.left+r.width/2,clientY:r.top+r.height/2},editor.getAppState()):{x:0,y:0}
+    const added=appendDiagramAt(items[0],center.x,center.y,true)
+    if(!hadLive&&added.length)editor.scrollToContent(added,{fitToContent:true,maxZoom:1})
+    notice('Pasted '+items[0].label+(items[0].simplified?' ('+items[0].simplified+' simplified)':''))
+   }else{
+    startPlacement(items)
+   }
+  }catch(e){
+   notice(e.message||'Could not paste draw.io XML')
+  }
+ }
+ useEffect(()=>{
+  if(session?.role==='view')return
+  function onPaste(e){
+   if(document.querySelector('dialog[open]')||api.current?.getAppState().openDialog||api.current?.getAppState().editingTextElement)return
+   const active=document.activeElement
+   if(active&&(active.matches('input,textarea,select')||active.isContentEditable))return
+   const files=Array.from(e.clipboardData?.files||[]).filter(f=>/\.(drawio|xml)$/i.test(f.name))
+   if(files.length){
+    e.preventDefault();e.stopImmediatePropagation()
+    handlePastedDrawio(files)
+    return
+   }
+   const xml=extractDrawioXml(e.clipboardData?.getData('text/plain'))
+   if(!xml)return
+   e.preventDefault();e.stopImmediatePropagation()
+   handlePastedDrawio([new File([xml],'Pasted diagram.drawio',{type:'application/xml'})])
+  }
+  window.addEventListener('paste',onPaste,true)
+  return()=>window.removeEventListener('paste',onPaste,true)
+ },[session?.role])
  async function handleDroppedDrawio(files,clientX,clientY){
   try{
    notice('Loading '+files.length+(files.length===1?' file…':' files…'))
@@ -312,18 +353,18 @@ function Board({data,failed,session,catalog,change}){
   await change(next)
  }}/>}
  <small role="status">{status}</small>
- {!isViewOnly&&<div className="ccGroup" title="Applies to selected objects and new drawings">{['Personal','Professional'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>style(m,font)}>{m}</button>)}</div>}
  {!isViewOnly&&mode==='Professional'&&<select aria-label="Professional font" value={font} onChange={e=>style(mode,e.target.value)}>{Object.keys(presets).map(f=><option key={f}>{f}</option>)}</select>}
+ {!isViewOnly&&<div className="ccGroup" title="Applies to selected objects and new drawings">{['Personal','Professional'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>style(m,font)}>{m}</button>)}</div>}
  {catalog&&<DriveSync catalog={catalog} driveMenu={driveMenu} change={change} backup={async()=>{
   if(!await flush())throw Error('Could not save the current board. Check available browser storage.')
   return buildBackup(await storage,catalog)
  }}/>}
- {catalog&&<BoardAI board={activeBoard} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup}/>}
+ {catalog&&<BoardAI board={activeBoard} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup} aiMenu={aiMenu} onActiveChange={setAiActive}/>}
  <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams} liveHooks={liveHooks} onLiveState={setLiveState}/>
  <div className="ccTopMenuWrap" ref={menuWrap}>
   <button className="ccOutline ccMenuTrigger" aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}>
    <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-   {session&&!liveState.ended&&<span className="ccLiveDot" aria-hidden="true"/>}
+   {((session&&!liveState.ended)||aiActive)&&<span className="ccLiveDot" aria-hidden="true"/>}
   </button>
   {menuOpen&&<div className="ccTopMenu" role="menu">
    {!isViewOnly&&<button role="menuitem" onClick={()=>{setMenuOpen(false);fileMenu.current('open')}}>
@@ -345,6 +386,10 @@ function Board({data,failed,session,catalog,change}){
    {catalog&&<button role="menuitem" onClick={()=>{setMenuOpen(false);driveMenu.current?.()}}>
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path fill="#249b60" d="M8 2h8L6 20H2l-2-4z"/><path fill="#ffb51a" d="M8 2h8l8 14h-8z"/><path fill="#4285f4" d="M8 13h14l2 3-3 5H4z"/></svg>
     <span>Sync Drive</span>
+   </button>}
+   {catalog&&<button role="menuitem" onClick={()=>{setMenuOpen(false);aiMenu.current?.()}}>
+    <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/></svg>
+    <span>AI{aiActive?' · Connected':''}</span>
    </button>}
    <hr/>
    <button role="menuitem" onClick={()=>{setMenuOpen(false);localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>
