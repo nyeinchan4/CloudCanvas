@@ -116,7 +116,7 @@ body.dark{color-scheme:dark;--page:#0c1017;--panel:#141b26;--ink:#f1f5ff;--soft:
 .ccBackup fieldset{padding:0;min-width:0;border:none;margin:0}
 .ccBackupCount{padding:12px;border-radius:9px;background:var(--tint);color:var(--accent);font-weight:600;margin-top:10px}
 .ccBackup .ccRow{justify-content:space-between}
-.ccHeader .ccBackup a{display:inline;color:var(--accent);font:inherit;letter-spacing:normal;text-decoration:underline}
+.ccBackup a{display:inline;color:var(--accent);font:inherit;letter-spacing:normal;text-decoration:underline}
 .ccBackup p[role=alert]{color:var(--accent);overflow-wrap:anywhere}
 .ccHeader:has(.ccDrive){flex-wrap:wrap;gap:8px}
 @media(max-width:1350px){.ccHeader .ccLibrary span:last-of-type{display:none}}
@@ -153,3 +153,5 @@ body.dark{color-scheme:dark;--page:#0c1017;--panel:#141b26;--ink:#f1f5ff;--soft:
 .ccTopMenu button[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:600}
 .ccTopMenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .ccThemeIcon{width:16px;text-align:center;font-size:15px;line-height:1}
+.ccHeader.ccHeaderHidden{display:none}
+.ccKbd{margin-left:auto;font:11px Inter,Arial,sans-serif;color:var(--soft)}

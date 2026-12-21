@@ -110,7 +110,7 @@ function Workspace({initial}){
 }
 function Board({data,failed,session,catalog,change}){
  const [mode,setMode]=useState(data.mode||'Personal'),[font,setFont]=useState(data.font||'Inter')
- const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false),[menuOpen,setMenuOpen]=useState(false),[liveState,setLiveState]=useState({peers:1,ended:false}),[aiActive,setAiActive]=useState(false)
+ const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false),[menuOpen,setMenuOpen]=useState(false),[hideHeader,setHideHeader]=useState(false),[liveState,setLiveState]=useState({peers:1,ended:false}),[aiActive,setAiActive]=useState(false)
  const [status,notice]=useState(session?(session.role==='view'?'View-only · Live':'Live · Synced'):failed?'Storage unavailable':'Saved locally')
  const [placement,setPlacement]=useState(null),[cursor,setCursor]=useState(null)
  const fileMenu=useRef(),driveMenu=useRef(),aiMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null),menuWrap=useRef()
@@ -137,6 +137,36 @@ function Board({data,failed,session,catalog,change}){
   const hide=()=>{if(document.hidden)flush()}
   window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',hide)
   return()=>{window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',hide)}
+ },[])
+ function toggleFullscreen(){
+  setMenuOpen(false)
+  if(document.fullscreenElement){
+   document.exitFullscreen?.().catch(()=>{})
+   setHideHeader(false)
+  }else if(document.documentElement.requestFullscreen){
+   document.documentElement.requestFullscreen().then(()=>setHideHeader(true)).catch(()=>setHideHeader(v=>!v))
+  }else{
+   setHideHeader(v=>!v)
+  }
+ }
+ useEffect(()=>{
+  function onKey(e){
+   if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.key!=='F11')return
+   if(document.querySelector('dialog[open]')||api.current?.getAppState().openDialog||api.current?.getAppState().editingTextElement)return
+   const active=document.activeElement
+   if(active&&(active.matches('input,textarea,select')||active.isContentEditable))return
+   e.preventDefault();e.stopImmediatePropagation()
+   toggleFullscreen()
+  }
+  function onFullscreen(){
+   if(!document.fullscreenElement)setHideHeader(false)
+  }
+  window.addEventListener('keydown',onKey,true)
+  document.addEventListener('fullscreenchange',onFullscreen)
+  return()=>{
+   window.removeEventListener('keydown',onKey,true)
+   document.removeEventListener('fullscreenchange',onFullscreen)
+  }
  },[])
  useEffect(()=>{
   if(!menuOpen)return
@@ -347,7 +377,7 @@ function Board({data,failed,session,catalog,change}){
  const activeItem=placement?.items[placement.index]
  const zoom=api.current?.getAppState().zoom?.value||1
  const isViewOnly=session?.role==='view'
- return <><header className="ccHeader"><a href="./" aria-label="CloudCanvas home" onClick={flush}><img src="cloud.svg" alt=""/><b>CloudCanvas</b></a><strong>Canvas Whiteboard</strong>
+ return <><header className={'ccHeader'+(hideHeader?' ccHeaderHidden':'')}><a href="./" aria-label="CloudCanvas home" onClick={flush}><img src="cloud.svg" alt=""/><b>CloudCanvas</b></a><strong>Canvas Whiteboard</strong>
  {catalog&&<Collections catalog={catalog} change={async next=>{
   if(!await flush())throw Error('Could not save this board. Export a copy before switching.')
   await change(next)
@@ -355,12 +385,6 @@ function Board({data,failed,session,catalog,change}){
  <small role="status">{status}</small>
  {!isViewOnly&&mode==='Professional'&&<select aria-label="Professional font" value={font} onChange={e=>style(mode,e.target.value)}>{Object.keys(presets).map(f=><option key={f}>{f}</option>)}</select>}
  {!isViewOnly&&<div className="ccGroup" title="Applies to selected objects and new drawings">{['Personal','Professional'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>style(m,font)}>{m}</button>)}</div>}
- {catalog&&<DriveSync catalog={catalog} driveMenu={driveMenu} change={change} backup={async()=>{
-  if(!await flush())throw Error('Could not save the current board. Check available browser storage.')
-  return buildBackup(await storage,catalog)
- }}/>}
- {catalog&&<BoardAI board={activeBoard} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup} aiMenu={aiMenu} onActiveChange={setAiActive}/>}
- <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams} liveHooks={liveHooks} onLiveState={setLiveState}/>
  <div className="ccTopMenuWrap" ref={menuWrap}>
   <button className="ccOutline ccMenuTrigger" aria-label="Menu" title="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}>
    <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -392,12 +416,23 @@ function Board({data,failed,session,catalog,change}){
     <span>AI{aiActive?' · Connected':''}</span>
    </button>}
    <hr/>
+   <button role="menuitem" onClick={toggleFullscreen}>
+    <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    <span>Fullscreen</span>
+    <kbd className="ccKbd">F11</kbd>
+   </button>
    <button role="menuitem" onClick={()=>{setMenuOpen(false);localStorage.theme=dark?'light':'dark';document.body.classList.toggle('dark',!dark);theme(!dark)}}>
     <span className="ccThemeIcon" aria-hidden="true">{dark?'☀':'☾'}</span>
     <span>{dark?'Day mode':'Night mode'}</span>
    </button>
   </div>}
  </div></header>
+ {catalog&&<DriveSync catalog={catalog} driveMenu={driveMenu} change={change} backup={async()=>{
+  if(!await flush())throw Error('Could not save the current board. Check available browser storage.')
+  return buildBackup(await storage,catalog)
+ }}/>}
+ {catalog&&<BoardAI board={activeBoard} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup} aiMenu={aiMenu} onActiveChange={setAiActive}/>}
+ <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams} liveHooks={liveHooks} onLiveState={setLiveState}/>
  <div className={'ccStage'+(placement?' placing':'')} ref={stage}
   onPointerMoveCapture={e=>{
    if(!placement||!stage.current)return
