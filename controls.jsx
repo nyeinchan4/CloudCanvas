@@ -1,7 +1,7 @@
 import React,{useEffect,useState,useRef} from 'react'
 import {MainMenu,loadFromBlob,newElementWith,reconcileElements,restoreElements,serializeAsJSON,CaptureUpdateAction} from '@excalidraw/excalidraw'
 import {room,createRoomCredentials,saveOwnerSecret,formatExpiry,fingerprint,snapshot} from './live.js'
-import {readPages,diagramBounds} from './interchange.js'
+import {readPages,diagramBounds,extractDrawioXml} from './interchange.js'
 
 const TTL_OPTIONS=[
  {label:'24 hours',seconds:86400},
@@ -63,7 +63,7 @@ export async function materializeEntries(entries){
 }
 
 export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcons,boardName,onPlaceDiagrams,onAutoPlaceDiagrams,liveHooks,onLiveState}){
- const [panel,open]=useState(session?.created?'live':''),[message,tell]=useState(''),[entries,setEntries]=useState([]),[busy,wait]=useState(false)
+ const [panel,open]=useState(session?.created?'live':''),[message,tell]=useState(''),[entries,setEntries]=useState([]),[busy,wait]=useState(false),[xmlInput,setXmlInput]=useState('')
  const [ttl,setTtl]=useState(86400),[peers,setPeers]=useState(1),[expiresAt,setExpiresAt]=useState(session?.expiresAt||session?.client?.expiresAt||null)
  const [displayName,setDisplayName]=useState(()=>{
   try{return localStorage.getItem('cc-collab-name')||''}catch{return ''}
@@ -289,7 +289,7 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
   }
  },[ended,session,isViewOnly])
 
- function show(which){tell('');setEntries([]);open(which)}
+ function show(which){tell('');setEntries([]);setXmlInput('');open(which)}
  async function run(fn){
   wait(true);tell('')
   try{await fn()}catch(e){tell(e.message||'Could not complete the operation.')}finally{wait(false)}
@@ -303,6 +303,23 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
   editor.updateScene({elements:[...previous,...added],appState:{...state,selectedElementIds:{},selectedGroupIds:{},fileHandle:null,openMenu:null},captureUpdate:CaptureUpdateAction.IMMEDIATELY})
   if(added.length)editor.scrollToContent(added,{fitToContent:true,maxZoom:1})
  }
+ async function loadDrawioFiles(drawioFiles){
+  const lookup=await iconLookup().catch(()=>null)
+  const {entries:found,multiPage}=await readDrawioQueue(drawioFiles,lookup)
+  if(multiPage){
+   setEntries(found)
+   return
+  }
+  const items=await materializeEntries(found)
+  open('')
+  onPlaceDiagrams(items)
+ }
+ async function loadPastedXml(){
+  setEntries([])
+  const xml=extractDrawioXml(xmlInput)
+  if(!xml)throw Error('Paste valid draw.io XML (<mxfile> or <mxGraphModel>).')
+  await loadDrawioFiles([new File([xml],'Pasted diagram.drawio',{type:'application/xml'})])
+ }
  async function loadFiles(fileList){
   setEntries([])
   const list=Array.from(fileList||[])
@@ -311,15 +328,7 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
   const otherFiles=list.filter(f=>!/\.(drawio|xml)$/i.test(f.name))
   if(drawioFiles.length&&otherFiles.length)throw Error('Select either draw.io/XML files or an Excalidraw file.')
   if(drawioFiles.length){
-   const lookup=await iconLookup().catch(()=>null)
-   const {entries:found,multiPage}=await readDrawioQueue(drawioFiles,lookup)
-   if(multiPage){
-    setEntries(found)
-    return
-   }
-   const items=await materializeEntries(found)
-   open('')
-   onPlaceDiagrams(items)
+   await loadDrawioFiles(drawioFiles)
    return
   }
   if(otherFiles.length>1)throw Error('Open one Excalidraw file at a time.')
@@ -359,13 +368,18 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
  <div className="ccRow"><b id="ccDialogTitle">{panel==='open'?'Import diagrams':'Share'}</b><button disabled={busy} aria-label="Close" onClick={()=>open('')}>✕</button></div>
  {panel==='open'?<>
  <p>Select one or multiple <strong>.drawio</strong> / <strong>.xml</strong> files to place onto this board, or open an <strong>.excalidraw</strong> file.</p>
- <p className="ccHint">Tip: You can also drag and drop .drawio or .xml files directly onto the whiteboard.</p>
+ <p className="ccHint">Tip: You can also drag and drop .drawio / .xml files or press Ctrl+V directly onto the whiteboard to paste draw.io XML.</p>
  <input ref={input} type="file" multiple hidden accept=".drawio,.xml,.excalidraw,.json" onChange={e=>{
   const files=e.target.files
   if(files?.length)run(()=>loadFiles(files)).finally(()=>{e.target.value=''})
   else e.target.value=''
  }}/>
  <button className="ccPrimary" disabled={busy} onClick={()=>input.current.click()}>{busy?'Loading…':'Choose files'}</button>
+ <hr/>
+ <label className="ccField">Or paste draw.io XML (e.g. copied from AI)
+  <textarea rows={4} placeholder="<mxfile>...</mxfile> or <mxGraphModel>...</mxGraphModel>" value={xmlInput} onChange={e=>setXmlInput(e.target.value)}/>
+ </label>
+ <button className="ccPrimary" disabled={busy||!xmlInput.trim()} onClick={()=>run(loadPastedXml)}>{busy?'Loading…':'Import XML'}</button>
  {entries.length>0&&<div className="ccPagePicker">
   <div className="ccRow ccPageHeader"><span>Select pages ({selectedCount}/{entries.length})</span><button type="button" disabled={busy} onClick={()=>setEntries(list=>list.map(item=>({...item,selected:selectedCount<list.length})))}>{selectedCount<entries.length?'Select all':'Clear all'}</button></div>
   <div className="ccPages">{entries.map(item=><label key={item.key} className="ccPageOption"><input type="checkbox" disabled={busy} checked={item.selected} onChange={e=>setEntries(list=>list.map(x=>x.key===item.key?{...x,selected:e.target.checked}:x))}/><span>{item.label}</span></label>)}</div>

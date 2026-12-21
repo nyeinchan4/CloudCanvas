@@ -44,7 +44,7 @@ body.dark{color-scheme:dark;--page:#0c1017;--panel:#141b26;--ink:#f1f5ff;--soft:
 .hub footer{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--soft)}
 .hub footer:before{content:'';width:8px;height:8px;border-radius:100%;background:#24ac77}
 @media(max-width:1050px){.ccHeader{flex-wrap:wrap;gap:7px}.ccHeader small{font-size:11px}.ccHeader strong{display:none}.ccHeader b{font-size:17px}.ccHeader button,.ccHeader select{padding:7px;font-size:12px}}
-@media(max-width:720px){.tools{grid-template-columns:1fr}.hub{padding:0 18px;margin:40px auto}.tools section{padding:22px}.ccHeader{padding:6px 10px}.ccHeader a img{width:26px}.ccHeader small{flex:1}.ccHeader .ccGroup{order:3}.ccHeader select{order:4}.ccHeader .ccPrimary{order:1}.ccHeader button[aria-label="Switch theme"]{order:2}.ccPicker{top:60px;bottom:14px}}
+@media(max-width:720px){.tools{grid-template-columns:1fr}.hub{padding:0 18px;margin:40px auto}.tools section{padding:22px}.ccHeader{padding:6px 10px}.ccHeader a img{width:26px}.ccHeader small{flex:1}.ccHeader select{order:3}.ccHeader .ccGroup{order:4}.ccHeader .ccPrimary{order:1}.ccHeader button[aria-label="Switch theme"]{order:2}.ccPicker{top:60px;bottom:14px}}
 .awsGroups,.awsServices{grid-column:1/-1;font-size:13px}
 .awsGroups{border-bottom:1px solid var(--line);margin-bottom:5px;padding-bottom:7px}
 .awsGroups summary{cursor:pointer;font-weight:600;padding:7px 2px 10px}
@@ -139,7 +139,8 @@ body.dark{color-scheme:dark;--page:#0c1017;--panel:#141b26;--ink:#f1f5ff;--soft:
 .ccShareMeta{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
 .ccBadge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--tint);color:var(--accent)}
 .ccField{display:block;font-size:12px;color:var(--soft);margin:10px 0}
-.ccField input,.ccField select{display:block;width:100%;margin-top:5px;padding:9px 10px;border-radius:7px;border:1px solid var(--line);background:var(--page);color:var(--ink);font:13px Inter,Arial,sans-serif}
+.ccField input,.ccField select,.ccField textarea{display:block;width:100%;margin-top:5px;padding:9px 10px;border-radius:7px;border:1px solid var(--line);background:var(--page);color:var(--ink);font:13px Inter,Arial,sans-serif}
+.ccField textarea{resize:vertical;min-height:84px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .ccLinkRow{margin:8px 0 12px}
 .ccLinkRow .ccField{margin:0 0 6px}
 .ccDialog .ccDangerBtn{border-color:#d93838;color:#d93838}

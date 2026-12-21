@@ -508,7 +508,7 @@ async function renderPreview(editor,params,mode){
  return {base64,width,height,elementCount:elements.length,mode}
 }
 
-export function BoardAI({board,api,closeIcons,flush,mode,font,dark,setStyle,pickerData,iconLookup}){
+export function BoardAI({board,api,closeIcons,flush,mode,font,dark,setStyle,pickerData,iconLookup,aiMenu,onActiveChange}){
  const key='cc-mcp:'+board.id
  const dialog=useRef()
  const [session,set]=useState(()=>JSON.parse(localStorage.getItem(key)||'null'))
@@ -517,6 +517,9 @@ export function BoardAI({board,api,closeIcons,flush,mode,font,dark,setStyle,pick
  prefRef.current={mode,font,dark}
  const syncedSig=useRef('')
  const handledReqs=useRef(new Set())
+
+ React.useImperativeHandle(aiMenu,()=>()=>{closeIcons();say('');dialog.current.showModal()})
+ useEffect(()=>{onActiveChange?.(Boolean(session))},[session])
 
  function save(next){
   if(next)localStorage.setItem(key,JSON.stringify(next))
@@ -647,9 +650,7 @@ export function BoardAI({board,api,closeIcons,flush,mode,font,dark,setStyle,pick
  }
  const url=location.origin+'/mcp/'+session?.id
  const config={mcpServers:{cloudcanvas:{type:'http',url,headers:{Authorization:'Bearer '+session?.token}}}}
- return <>
- <button className="ccOutline" onClick={()=>{closeIcons();say('');dialog.current.showModal()}}>{session?'● ':''}AI</button>
- <dialog ref={dialog} className="ccDialog" aria-label="AI connection" onKeyDown={e=>e.stopPropagation()}>
+ return <dialog ref={dialog} className="ccDialog" aria-label="AI connection" onKeyDown={e=>e.stopPropagation()}>
   <div className="ccRow"><b>AI connection</b><button aria-label="Close AI" onClick={()=>dialog.current.close()}>✕</button></div>
   <p style={{overflowWrap:'anywhere'}}>{board.name} · Streamable HTTP MCP</p>
   {session?<>
@@ -667,5 +668,5 @@ export function BoardAI({board,api,closeIcons,flush,mode,font,dark,setStyle,pick
    <button className="ccPrimary" disabled={busy} onClick={()=>run(start)}>Connect for 24 hours</button>
   </>}
   <div role="status">{message}</div>
- </dialog></>
+ </dialog>
 }

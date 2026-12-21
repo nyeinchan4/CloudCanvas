@@ -62,6 +62,23 @@ export function toDrawio(elements,files){
  }
  return '<mxfile host="app.diagrams.net"><diagram name="Canvas Whiteboard" id="board"><mxGraphModel><root>'+cells.join('')+'</root></mxGraphModel></diagram></mxfile>'
 }
+export function extractDrawioXml(text){
+ if(typeof text!=='string')return null
+ let raw=text.trim()
+ if(!raw||raw.length>32000000||/<!DOCTYPE/i.test(raw))return null
+ if(raw.startsWith('{')&&raw.includes('"excalidraw'))return null
+ if(/^%3c(mxfile|mxgraphmodel)\b/i.test(raw)){
+  try{raw=decodeURIComponent(raw).trim()}catch{return null}
+  if(/<!DOCTYPE/i.test(raw))return null
+ }
+ const mxfile=raw.match(/<mxfile\b[\s\S]*<\/mxfile>/i)
+ if(mxfile)return mxfile[0]
+ const model=raw.match(/<mxGraphModel\b[\s\S]*<\/mxGraphModel>/i)
+ if(model)return model[0]
+ const root=raw.match(/<root\b[\s\S]*<mxCell\b[\s\S]*<\/root>/i)
+ if(root)return '<mxGraphModel>'+root[0]+'</mxGraphModel>'
+ return null
+}
 function parse(xml){
  if(/<!DOCTYPE/i.test(xml)||xml.length>32000000)throw Error('Unsupported or oversized XML')
  const doc=new DOMParser().parseFromString(xml,'application/xml')

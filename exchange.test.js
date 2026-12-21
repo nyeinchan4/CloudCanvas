@@ -2,9 +2,22 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deflateRawSync} from 'node:zlib'
 import {execFileSync} from 'node:child_process'
-import {toDrawio,inflatePage,fromCells} from './interchange.js'
+import {toDrawio,inflatePage,fromCells,extractDrawioXml} from './interchange.js'
 import {secret,room,snapshot,createRoomCredentials,parseShareHash} from './live.js'
 import worker from './dist/server/index.js'
+test('extractDrawioXml handles raw XML, AI markdown fences, URL-encoded draw.io clipboard, and ignores non-drawio pastes',()=>{
+ const sample='<mxfile host="app.diagrams.net"><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>'
+ assert.equal(extractDrawioXml('<?xml version="1.0" encoding="UTF-8"?>\n'+sample),sample)
+ assert.equal(extractDrawioXml('Here is your architecture diagram:\n```xml\n'+sample+'\n```\nLet me know if you want changes!'),sample)
+ const model='<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>'
+ assert.equal(extractDrawioXml(model),model)
+ assert.equal(extractDrawioXml(encodeURIComponent(model)),model)
+ assert.equal(extractDrawioXml('<root><mxCell id="0"/><mxCell id="1" parent="0"/></root>'),model)
+ assert.equal(extractDrawioXml('{"type":"excalidraw/clipboard","elements":[{"type":"text","text":"'+sample.replaceAll('"','\\"')+'"}]}'),null)
+ assert.equal(extractDrawioXml('<!DOCTYPE foo><mxfile></mxfile>'),null)
+ assert.equal(extractDrawioXml('Just some regular text mentioning <mxfile> without closing'),null)
+ assert.equal(extractDrawioXml(''),null)
+})
 test('draw.io compression supports unicode and percent signs',async()=>{
  const xml='<mxGraphModel><root>25% မြန်မာ</root></mxGraphModel>'
  assert.equal(await inflatePage(deflateRawSync(encodeURIComponent(xml)).toString('base64')),xml)
