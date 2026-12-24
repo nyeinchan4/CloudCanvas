@@ -155,3 +155,7 @@ body.dark{color-scheme:dark;--page:#0c1017;--panel:#141b26;--ink:#f1f5ff;--soft:
 .ccThemeIcon{width:16px;text-align:center;font-size:15px;line-height:1}
 .ccHeader.ccHeaderHidden{display:none}
 .ccKbd{margin-left:auto;font:11px Inter,Arial,sans-serif;color:var(--soft)}
+.ccNameWrap{display:inline-flex;align-items:center;gap:6px;padding:0 10px;height:34px;border-radius:7px;border:1px solid var(--line);background:var(--page);color:var(--soft);font-size:13px}
+.ccNameWrap:focus-within{border-color:var(--orange);color:var(--ink)}
+.ccNameInput{width:128px;min-width:80px;border:none;outline:none;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:0}
+@media(max-width:720px){.ccNameInput{width:96px}}

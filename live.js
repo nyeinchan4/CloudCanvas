@@ -9,7 +9,15 @@ const toBase64=bytes=>{
 }
 const fromBase64=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0))
 
+const ADJECTIVES=['Amber','Bright','Calm','Clever','Cobalt','Coral','Crisp','Golden','Jolly','Kind','Lively','Lunar','Misty','Nimble','Noble','Quiet','Rapid','Silver','Solar','Steady','Sunny','Swift','Vivid','Warm']
+const NOUNS=['Badger','Condor','Dolphin','Eagle','Falcon','Finch','Fox','Gecko','Hawk','Heron','Koala','Lynx','Marten','Orca','Otter','Owl','Panda','Puma','Raven','Robin','Seal','Tiger','Whale','Wolf']
+
 export const secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)))
+
+export function generateUsername(){
+ const buf=crypto.getRandomValues(new Uint8Array(2))
+ return ADJECTIVES[buf[0]%ADJECTIVES.length]+' '+NOUNS[buf[1]%NOUNS.length]
+}
 
 export function createRoomCredentials(){
  const encKey=secret(),editSecret=secret(),ownerSecret=secret()
@@ -107,7 +115,7 @@ export async function room(token,opts={}){
    if(version==='new'){
     if(editHash)extra['X-Edit-Hash']=editHash
     if(ownerHash)extra['X-Owner-Hash']=ownerHash
-    if(writeOpts.ttl)extra['X-Room-TTL']=String(writeOpts.ttl)
+    if(writeOpts.ttl!==undefined&&writeOpts.ttl!==null)extra['X-Room-TTL']=String(writeOpts.ttl)
    }else if(editSecret){
     extra['X-Edit-Key']=editSecret
    }
