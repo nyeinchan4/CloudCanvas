@@ -6,7 +6,8 @@ import {readPages,diagramBounds,extractDrawioXml} from './interchange.js'
 const TTL_OPTIONS=[
  {label:'24 hours',seconds:86400},
  {label:'7 days',seconds:604800},
- {label:'30 days',seconds:2592000}
+ {label:'30 days',seconds:2592000},
+ {label:'Never expires',seconds:0}
 ]
 const CURSOR_PALETTE=[
  {background:'#ff8100',stroke:'#c95000'},
@@ -62,12 +63,9 @@ export async function materializeEntries(entries){
  return items
 }
 
-export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcons,boardName,onPlaceDiagrams,onAutoPlaceDiagrams,liveHooks,onLiveState}){
+export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcons,boardName,onPlaceDiagrams,onAutoPlaceDiagrams,liveHooks,onLiveState,displayName='',onDisplayNameChange,onDisplayNameBlur}){
  const [panel,open]=useState(session?.created?'live':''),[message,tell]=useState(''),[entries,setEntries]=useState([]),[busy,wait]=useState(false),[xmlInput,setXmlInput]=useState('')
  const [ttl,setTtl]=useState(86400),[peers,setPeers]=useState(1),[expiresAt,setExpiresAt]=useState(session?.expiresAt||session?.client?.expiresAt||null)
- const [displayName,setDisplayName]=useState(()=>{
-  try{return localStorage.getItem('cc-collab-name')||''}catch{return ''}
- })
  const input=useRef(),exportRef=useRef(),nameRef=useRef(displayName)
  nameRef.current=displayName
  const isViewOnly=session?.role==='view'
@@ -392,12 +390,12 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
  <div className="ccShareMeta">
   <span className="ccBadge">{roleBadge}</span>
   {!ended&&<span className="ccBadge">{peers} online</span>}
-  {!ended&&expiryText&&<span className="ccBadge">Expires in {expiryText}</span>}
+  {!ended&&<span className="ccBadge">{expiryText?'Expires in '+expiryText:'Never expires'}</span>}
  </div>
  <p>{ended?'This session has ended. Export your drawing before leaving.':isViewOnly?'You have view-only access to this live session.':'End-to-end encrypted live session. Share the view-only link for read-only review or the edit link for collaboration.'}</p>
  {!ended&&<>
  <label className="ccField">Display name
-  <input type="text" maxLength={32} placeholder={session.client.isOwner?'Host':isViewOnly?'Viewer':'Editor'} value={displayName} onChange={e=>{setDisplayName(e.target.value);try{localStorage.setItem('cc-collab-name',e.target.value)}catch{}}}/>
+  <input type="text" maxLength={32} placeholder={session.client.isOwner?'Host':isViewOnly?'Viewer':'Editor'} value={displayName} onChange={e=>onDisplayNameChange?.(e.target.value)} onBlur={()=>onDisplayNameBlur?.()}/>
  </label>
  {!isViewOnly&&editLink&&<div className="ccLinkRow">
   <label className="ccField">Edit link (can view &amp; edit, cannot end session)
@@ -421,7 +419,7 @@ export function Controls({fileMenu,iconLookup,api,session,flush,notice,closeIcon
    {TTL_OPTIONS.map(o=><option key={o.seconds} value={o.seconds}>{o.label}</option>)}
   </select>
  </label>
- <p className="ccHint">Encrypted data is automatically deleted when the session expires. Limit of 8 MB compressed.</p>
+ <p className="ccHint">{ttl===0?'Session stays active until you end it. Limit of 8 MB compressed.':'Encrypted data is automatically deleted when the session expires. Limit of 8 MB compressed.'}</p>
  <button className="ccPrimary" disabled={busy} onClick={()=>run(start)}>Start live session</button>
  </>}
  {message&&<p role="status">{message}</p>}

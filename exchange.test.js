@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {deflateRawSync} from 'node:zlib'
 import {execFileSync} from 'node:child_process'
 import {toDrawio,inflatePage,fromCells,extractDrawioXml} from './interchange.js'
-import {secret,room,snapshot,createRoomCredentials,parseShareHash} from './live.js'
+import {secret,room,snapshot,createRoomCredentials,parseShareHash,generateUsername} from './live.js'
 import worker from './dist/server/index.js'
 test('extractDrawioXml handles raw XML, AI markdown fences, URL-encoded draw.io clipboard, and ignores non-drawio pastes',()=>{
  const sample='<mxfile host="app.diagrams.net"><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel></diagram></mxfile>'
@@ -158,4 +158,35 @@ test('3-tier room roles enforce view-only, editor, and host-only delete plus E2E
  assert.ok(tag3)
  await host.end()
  assert.equal(current,null)
+})
+
+test('no-expire rooms omit expiresAt and generateUsername produces readable names',async t=>{
+ let current=null,seq=0
+ const ROOMS={
+  async put(k,body,{onlyIf,customMetadata}){
+   if(onlyIf.etagMatches&&onlyIf.etagMatches!==current?.etag)return null
+   if(onlyIf.etagDoesNotMatch==='*'&&current)return null
+   current={etag:String(++seq),body:await new Response(body).arrayBuffer(),customMetadata}
+   return current
+  },
+  async head(){return current?{etag:current.etag,customMetadata:current.customMetadata}:null},
+  async get(k,options){return current&&options?.onlyIf?.etagDoesNotMatch===current.etag?{etag:current.etag,customMetadata:current.customMetadata}:current},
+  async delete(){current=null}
+ }
+ t.mock.method(globalThis,'fetch',(path,opts)=>worker.fetch(new Request('https://example.org'+path,{...opts,headers:{...opts.headers,Origin:'https://example.org','Content-Length':String(opts.body?.size||0)}}),{ROOMS}))
+ const creds=createRoomCredentials()
+ const host=await room(creds.editToken,{ownerSecret:creds.ownerSecret})
+ const viewer=await room(creds.viewToken,{mode:'view'})
+ const tag=await host.write({elements:[{id:'forever'}],files:{}},'new',{ttl:0})
+ assert.ok(tag)
+ assert.equal(host.expiresAt,null)
+ assert.equal(current.customMetadata.expiresAt,undefined)
+ const loaded=await viewer.read()
+ assert.equal(loaded.elements[0].id,'forever')
+ assert.equal(loaded.expiresAt,undefined)
+ await host.end()
+ assert.equal(current,null)
+
+ const name=generateUsername()
+ assert.match(name,/^[A-Z][a-z]+ [A-Z][a-z]+$/)
 })

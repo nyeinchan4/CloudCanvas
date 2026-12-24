@@ -5,7 +5,7 @@ import {Collections} from './Collections.jsx'
 import {firstCatalog,boardKeys} from './collections.js'
 import {Controls,BoardMenu,readDrawioQueue,materializeEntries} from './controls.jsx'
 import {convertDiagram,extractDrawioXml} from './interchange.js'
-import {room,parseShareHash} from './live.js'
+import {room,parseShareHash,generateUsername} from './live.js'
 import {awsGroups,groupParts} from './awsGroups.js'
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -111,6 +111,23 @@ function Workspace({initial}){
 function Board({data,failed,session,catalog,change}){
  const [mode,setMode]=useState(data.mode||'Personal'),[font,setFont]=useState(data.font||'Inter')
  const [dark,theme]=useState(localStorage.theme==='dark'),[show,toggle]=useState(false),[menuOpen,setMenuOpen]=useState(false),[hideHeader,setHideHeader]=useState(false),[liveState,setLiveState]=useState({peers:1,ended:false}),[aiActive,setAiActive]=useState(false)
+ const [displayName,setDisplayName]=useState(()=>{
+  if(!session)return ''
+  try{
+   const saved=(localStorage.getItem('cc-collab-name')||'').trim()
+   if(saved)return saved
+   const generated=generateUsername()
+   localStorage.setItem('cc-collab-name',generated)
+   return generated
+  }catch{return generateUsername()}
+ })
+ function updateDisplayName(next){
+  setDisplayName(next)
+  try{localStorage.setItem('cc-collab-name',next)}catch{}
+ }
+ function commitDisplayName(){
+  if(!displayName.trim())updateDisplayName(generateUsername())
+ }
  const [status,notice]=useState(session?(session.role==='view'?'View-only · Live':'Live · Synced'):failed?'Storage unavailable':'Saved locally')
  const [placement,setPlacement]=useState(null),[cursor,setCursor]=useState(null)
  const fileMenu=useRef(),driveMenu=useRef(),aiMenu=useRef(),api=useRef(),drag=useRef(),stage=useRef(),timer=useRef(),pending=useRef(),revision=useRef(0),stamp=useRef(),spaceHeld=useRef(false),liveHooks=useRef(null),menuWrap=useRef()
@@ -383,6 +400,10 @@ function Board({data,failed,session,catalog,change}){
   await change(next)
  }}/>}
  <small role="status">{status}</small>
+ {session&&!liveState.ended&&<label className="ccNameWrap" title="Your display name (click to edit)">
+  <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+  <input className="ccNameInput" type="text" maxLength={32} aria-label="Display name" placeholder="Your name" value={displayName} onChange={e=>updateDisplayName(e.target.value)} onBlur={commitDisplayName} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter')e.currentTarget.blur()}}/>
+ </label>}
  {!isViewOnly&&mode==='Professional'&&<select aria-label="Professional font" value={font} onChange={e=>style(mode,e.target.value)}>{Object.keys(presets).map(f=><option key={f}>{f}</option>)}</select>}
  {!isViewOnly&&<div className="ccGroup" title="Applies to selected objects and new drawings">{['Personal','Professional'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>style(m,font)}>{m}</button>)}</div>}
  <div className="ccTopMenuWrap" ref={menuWrap}>
@@ -432,7 +453,7 @@ function Board({data,failed,session,catalog,change}){
   return buildBackup(await storage,catalog)
  }}/>}
  {catalog&&<BoardAI board={activeBoard} api={api} flush={flush} closeIcons={()=>toggle(false)} mode={mode} font={font} dark={dark} setStyle={style} pickerData={pickerData} iconLookup={iconLookup} aiMenu={aiMenu} onActiveChange={setAiActive}/>}
- <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams} liveHooks={liveHooks} onLiveState={setLiveState}/>
+ <Controls fileMenu={fileMenu} iconLookup={iconLookup} api={api} session={session} flush={flush} notice={notice} closeIcons={()=>toggle(false)} boardName={activeBoard?.name} onPlaceDiagrams={startPlacement} onAutoPlaceDiagrams={autoPlaceDiagrams} liveHooks={liveHooks} onLiveState={setLiveState} displayName={displayName} onDisplayNameChange={updateDisplayName} onDisplayNameBlur={commitDisplayName}/>
  <div className={'ccStage'+(placement?' placing':'')} ref={stage}
   onPointerMoveCapture={e=>{
    if(!placement||!stage.current)return

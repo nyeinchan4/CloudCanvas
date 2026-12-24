@@ -55,14 +55,15 @@ export default {
    const ownerHash=request.headers.get('X-Owner-Hash')||''
    if((editHash&&!isHex64(editHash))||(ownerHash&&!isHex64(ownerHash)))return reply(400)
    const ttlHeader=request.headers.get('X-Room-TTL')
+   const never=ttlHeader==='0'||ttlHeader==='never'
    const rawTtl=ttlHeader!==null?Number(ttlHeader):DEFAULT_TTL
-   const ttl=Number.isFinite(rawTtl)?Math.max(MIN_TTL,Math.min(MAX_TTL,Math.floor(rawTtl))):DEFAULT_TTL
-   const expiresAt=Date.now()+ttl*1000
-   const customMetadata={expiresAt:String(expiresAt),...(editHash?{editHash}:{}),...(ownerHash?{ownerHash}:{})}
+   const ttl=never?0:(Number.isFinite(rawTtl)?Math.max(MIN_TTL,Math.min(MAX_TTL,Math.floor(rawTtl))):DEFAULT_TTL)
+   const expiresAt=ttl?Date.now()+ttl*1000:0
+   const customMetadata={...(expiresAt?{expiresAt:String(expiresAt)}:{}),...(editHash?{editHash}:{}),...(ownerHash?{ownerHash}:{})}
    const result=await bucket.put(key,request.body,{onlyIf:{etagDoesNotMatch:'*'},customMetadata})
    if(!result)return reply(409)
    await notifyDO(env,id,'/init',{roomId:id,editHash,ownerHash,expiresAt})
-   return reply(200,null,result.etag,expiresAt)
+   return reply(200,null,result.etag,expiresAt||'')
   }
   const meta=await readMeta()
   if(!meta)return reply(404)
